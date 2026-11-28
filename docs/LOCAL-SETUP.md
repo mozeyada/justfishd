@@ -36,7 +36,7 @@ docker exec justfishd-postgres-1 psql -U postgres -c "CREATE DATABASE justfishd_
 | `corepack pnpm -F @justfishd/api run db:generate` | generate a migration from `apps/api/src/db/schema.ts` (after editing the schema) |
 | `corepack pnpm -F @justfishd/api run db:migrate` | apply pending migrations |
 | `corepack pnpm -F @justfishd/api run dev` | API only, watch mode (`http://localhost:4000`) |
-| `TEST_DATABASE_URL=postgres://justfishd_app:justfishd_app@localhost:5432/justfishd_test corepack pnpm -F @justfishd/api run test` | run the real-Postgres integration tests (skipped when `TEST_DATABASE_URL` is unset, e.g. in CI) |
+| `TEST_DATABASE_URL=postgres://justfishd_app:justfishd_app@localhost:5432/justfishd_test corepack pnpm -F @justfishd/api exec vitest run --fileParallelism=false` | run the real-Postgres integration tests (skipped when `TEST_DATABASE_URL` is unset, e.g. in CI). `--fileParallelism=false` is required: the seller-admin suite truncates the shared tables in `beforeAll` and must not race the membership suite |
 
 Smoke checks:
 
