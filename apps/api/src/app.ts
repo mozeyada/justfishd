@@ -12,8 +12,8 @@ import {
 import { AppError } from '@justfishd/contracts';
 
 import { ClerkIdentityProvider } from './adapters/clerk-identity-provider.js';
-import { FakeAuditWriter } from './adapters/fake-audit-writer.js';
 import { FakeIdentityProvider } from './adapters/fake-identity-provider.js';
+import { PostgresAuditWriter } from './adapters/postgres-audit-writer.js';
 import { createDb, createDbPool } from './db/client.js';
 import type { Env } from './env.js';
 import { buildLoggerOptions } from './lib/logger.js';
@@ -22,11 +22,15 @@ import { registerAuth } from './plugins/auth.js';
 import type { AuditWriterPort } from './ports/audit-writer.js';
 import type { IdentityProviderPort } from './ports/identity-provider.js';
 import { HealthRepository } from './repositories/health-repository.js';
+import { SellerAdminRepository } from './repositories/seller-admin-repository.js';
 import { PostgresSellerMembershipRepository } from './repositories/seller-membership-repository.js';
+import { adminSellerRoutes } from './routes/admin-sellers.js';
 import { healthRoutes } from './routes/health.js';
 import { HealthService } from './services/health-service.js';
 import { parseFounderAllowlist, RoleResolver } from './services/role-resolver.js';
 import type { SellerMembershipRepositoryPort } from './services/role-resolver.js';
+import { SellerAdminService } from './services/seller-admin-service.js';
+import type { SellerAdminServicePort } from './services/seller-admin-service.js';
 
 export type AppInstance = FastifyInstance<
   Server,
@@ -62,6 +66,7 @@ export interface BuildAppOptions {
   identityProvider?: IdentityProviderPort;
   sellerMembership?: SellerMembershipRepositoryPort;
   auditWriter?: AuditWriterPort;
+  sellerAdminService?: SellerAdminServicePort;
 }
 
 function createIdentityProvider(env: Env): IdentityProviderPort {
@@ -145,7 +150,14 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
     ),
   );
 
-  app.decorate('auditWriter', options.auditWriter ?? new FakeAuditWriter());
+  const auditWriter = options.auditWriter ?? new PostgresAuditWriter(db);
+  app.decorate('auditWriter', auditWriter);
+
+  app.decorate(
+    'sellerAdminService',
+    options.sellerAdminService ??
+      new SellerAdminService(new SellerAdminRepository(db), auditWriter),
+  );
 
   app.decorate('healthService', new HealthService(new HealthRepository(pool)));
   app.addHook('onClose', async () => {
@@ -159,6 +171,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   });
 
   await app.register(healthRoutes);
+  await app.register(adminSellerRoutes, { prefix: '/v1/admin' });
 
   return app;
 }

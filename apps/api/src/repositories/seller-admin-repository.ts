@@ -1,0 +1,73 @@
+import type { SellerStatus } from '@justfishd/domain';
+import { and, desc, eq, sql } from 'drizzle-orm';
+
+import type { Db } from '../db/client.js';
+import { sellerAccounts, sellerDocuments } from '../db/schema.js';
+
+export type SellerAccountRow = typeof sellerAccounts.$inferSelect;
+export type SellerDocumentRow = typeof sellerDocuments.$inferSelect;
+
+export interface SellerListOptions {
+  status: SellerStatus | undefined;
+  after: { createdAt: Date; id: string } | undefined;
+  limit: number;
+}
+
+export class SellerAdminRepository {
+  constructor(private readonly db: Db) {}
+
+  async listSellers(
+    options: SellerListOptions,
+  ): Promise<{ sellers: SellerAccountRow[]; hasMore: boolean }> {
+    const rows = await this.db
+      .select()
+      .from(sellerAccounts)
+      .where(
+        and(
+          options.after === undefined
+            ? undefined
+            : sql`(${sellerAccounts.createdAt}, ${sellerAccounts.id}) < (${options.after.createdAt.toISOString()}::timestamptz, ${options.after.id}::uuid)`,
+          options.status === undefined ? undefined : eq(sellerAccounts.status, options.status),
+        ),
+      )
+      .orderBy(desc(sellerAccounts.createdAt), desc(sellerAccounts.id))
+      .limit(options.limit + 1);
+    return {
+      sellers: rows.slice(0, options.limit),
+      hasMore: rows.length > options.limit,
+    };
+  }
+
+  async getSeller(id: string): Promise<SellerAccountRow | undefined> {
+    const rows = await this.db.select().from(sellerAccounts).where(eq(sellerAccounts.id, id));
+    return rows[0];
+  }
+
+  async listDocuments(sellerAccountId: string): Promise<SellerDocumentRow[]> {
+    return this.db
+      .select()
+      .from(sellerDocuments)
+      .where(eq(sellerDocuments.sellerAccountId, sellerAccountId))
+      .orderBy(sellerDocuments.createdAt);
+  }
+
+  // Conditional status update: the WHERE clause pins the expected current
+  // status, so concurrent transitions cannot both succeed.
+  async transitionStatus(
+    id: string,
+    from: SellerStatus,
+    to: SellerStatus,
+    approvedBy: string | undefined,
+  ): Promise<SellerAccountRow | undefined> {
+    const rows = await this.db
+      .update(sellerAccounts)
+      .set(
+        to === 'approved' && approvedBy !== undefined
+          ? { status: to, approvedAt: new Date(), approvedBy }
+          : { status: to },
+      )
+      .where(and(eq(sellerAccounts.id, id), eq(sellerAccounts.status, from)))
+      .returning();
+    return rows[0];
+  }
+}
