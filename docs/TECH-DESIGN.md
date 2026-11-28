@@ -28,6 +28,9 @@ Conflict rule: if this document and the roadmap disagree on a business rule, the
 | D-05b | The delivery fee recipient follows the delivery method: `seller_run` → paid in full to the seller (they delivered); `third_party` → collected by the platform to cover the dispatch provider's cost (any platform margin on dispatch is a future pricing decision). | Decided (Zeyada, 22 November 2026) |
 | D-07 | V-PHOTO decided (delegated to AI by Zeyada, 18 November 2026): accept JPEG/PNG/WebP up to 10 MB; server-side resize to 1600 px longest edge, JPEG quality 80, EXIF/GPS stripped; reject HEIC and images under 400 px longest edge; one required photo per listing; private bucket, random keys, signed URLs 15-minute TTL, `Cache-Control: private, max-age=300`. | Decided |
 | D-06 | Build roles: the AI (Qoder) writes all code; Zeyada reviews every PR, tests on staging, approves stage gates, and performs human-only tasks; Abdel and Tamer handle legal/supply items through the tracker. | Decided |
+| D-08 | **Founder MFA deferred for the pilot** (Zeyada, 28 November 2026): founder admin routes use the allow-list plus audit only; Clerk stays on the free Hobby plan (no MFA). Revisit MFA (Clerk Pro) at the Stage F gate. | Decided |
+| D-09 | **Q1/Q3 pulled forward** (Zeyada via delegation, 28 November 2026): the Stripe custody legal check (Q1) and the unit-economics calculation (Q3) must be answered before Stage D *coding* starts, not merely before live mode. | Decided |
+| D-10 | **Shared domain package** (Zeyada via delegation, 28 November 2026): Stage B adds `packages/domain` (`@justfishd/domain`) — pure domain types and rules (money, weight, entities; no I/O) shared by api and worker. DB schema and migrations stay in the api app; the worker gains `@justfishd/contracts` + `@justfishd/domain` dependencies at Stage B. | Decided |
 
 ## 3. Scope phases
 
@@ -76,6 +79,7 @@ apps/web        Next.js App Router, buyer/seller/founder route groups
 apps/api        Fastify routes, modules, services, repositories, domain, migrations
 apps/worker     pg-boss jobs using shared domain/services
 packages/contracts  Zod schemas, status enums, error codes, API types (single source of truth)
+packages/domain     Pure domain types and rules (money, weight, entities; no I/O) — shared by api/worker from Stage B (D-10)
 packages/config     TypeScript, lint, formatting configuration
 docs            this design, ADRs, verify-log, data model, test plans, stage-gate evidence
 ```
@@ -179,7 +183,7 @@ Later upgrade — opt-in auto-order (at checkout on a share listing the buyer ex
 
 ## 8. API surface
 
-Auth model: deny by default — every route requires authentication unless explicitly public. The web app forwards the Clerk session token as a Bearer token on every API call; the API verifies it through `IdentityProvider` on every request. Roles: buyer (default), seller (approved `seller_members` row), founder (allow-list + MFA). Ownership checked server-side on every resource. Zod validates every request; unknown fields rejected. One error envelope: `{ code, message, requestId, details }`. Cursor pagination with enforced max page size. UUIDs only. Rate limits on sign-in-adjacent, upload, scan and order routes. CORS allow-list.
+Auth model: deny by default — every route requires authentication unless explicitly public. The web app forwards the Clerk session token as a Bearer token on every API call; the API verifies it through `IdentityProvider` on every request. Roles: buyer (default), seller (approved `seller_members` row), founder (allow-list; MFA deferred for the pilot — D-08). Ownership checked server-side on every resource. Zod validates every request; unknown fields rejected. One error envelope: `{ code, message, requestId, details }`. Cursor pagination with enforced max page size. UUIDs only. Rate limits on sign-in-adjacent, upload, scan and order routes. CORS allow-list.
 
 Pilot endpoints (v1):
 
@@ -189,7 +193,7 @@ Pilot endpoints (v1):
 | Catalogue | `GET /v1/species`, `/v1/pickup-points`, `/v1/listings`, `/v1/listings/{id}` | Public listing data only |
 | Buyer orders | `POST /v1/orders` (requires `Idempotency-Key`), `GET /v1/orders`, `GET /v1/orders/{id}`, `POST /v1/orders/{id}/cancel`, `POST /v1/orders/{id}/cases`, `GET /v1/orders/{id}/collection-code` | Signed-in owner |
 | Seller | Profile/document submission; pickup-point proposals and linked-point view; listing create/edit/publish/close/cancel (including `is_share`); `GET /v1/seller/orders`; `GET /v1/seller/orders/export.csv` (own orders only, §1.10 fields); `POST /v1/seller/orders/{id}/ready`; `POST /v1/seller/orders/{id}/scan` (QR or fallback); seller cancel; no-show report | Approved seller owner; own data only |
-| Founder admin | Seller review/approve/pause; pickup-point permission evidence and approval; order/case queues; refund/resolution; kill switch; reconcile/export | Founder allow-list + MFA; audited |
+| Founder admin | Seller review/approve/pause; pickup-point permission evidence and approval; order/case queues; refund/resolution; kill switch; reconcile/export | Founder allow-list; audited (MFA deferred for the pilot — D-08) |
 | Webhooks | `POST /webhooks/stripe` | Signature verified; idempotent; raw body |
 
 Future (defined now, built post-pilot): weekly share first release — `POST /v1/sellers/{id}/follow`, `DELETE /v1/sellers/{id}/follow`, `GET /v1/seller/followers` (notify-only; requires `shares_enabled`); auto-order upgrade — `POST /v1/subscriptions`, `GET /v1/subscriptions`, `GET /v1/subscriptions/{id}`, `POST /v1/subscriptions/{id}/pause`, `POST /v1/subscriptions/{id}/cancel` (requires `subscriptions_enabled`); delivery (P1/P2) — `GET /v1/orders/{id}/delivery-quote`, `POST /v1/orders/{id}/delivery-zone`, admin dispatch actions, `POST /webhooks/dispatch`.

@@ -62,7 +62,7 @@ Facts:
 5. **Pro features are testable in development for free.** "All of our Pro tier features are available to try in the development instance of your application."
 6. **Hobby session lifetime is fixed at 7 days**; custom session lifetime requires Pro.
 
-Implications: the pilot (≤100 users) runs on the free Hobby plan. The only feature that needs payment is founder MFA in production (Pro, US$20/mo annual). Stage F decision: enable founder MFA on Pro before live money, or accept allow-list-only on the free plan. Account opening remains Zeyada's (human-only).
+Implications: the pilot (≤100 users) runs on the free Hobby plan. Decided 28 November 2026 (Zeyada, D-08): founder admin uses the allow-list only — **no founder MFA in the pilot**. Revisit MFA (Pro, US$20/mo annual) at the Stage F gate. Account opening remains Zeyada's (human-only).
 
 ## B2-EVIDENCE — the weekly share pattern is proven elsewhere (business evidence behind D-02b)
 
@@ -84,6 +84,31 @@ Facts:
 3. Local machine runs Node 24.x — compatible, but outside the recommended Active LTS line.
 
 Implications: CI and Railway target Node 26 LTS; local development allows ≥24. Fastify, Next.js and the rest of L10 are runtime-agnostic within that range. Zeyada upgrades local Node to 26 when convenient (not a blocker).
+
+## V-ACTIONS — GitHub Actions runtime removal and action versions (Stage 1)
+
+- Verified: 28 November 2026, by AI (Qoder), after CI run #1 failed in every job at the `actions/setup-node@v4` step.
+- Sources (fetched 2026-11-28): https://github.com/gitleaks/gitleaks-action/releases/tag/v3.0.0 (published 2026-05-30); https://api.github.com/repos/actions/setup-node/releases; https://api.github.com/repos/actions/checkout/releases; https://api.github.com/repos/mozeyada/justfishd/actions/runs/46089171827/jobs
+
+Facts:
+
+1. **The Node 20 runtime was removed from GitHub-hosted runners on 16 September 2026.** gitleaks-action v3.0.0 release notes (published 2026-05-30): "September 16, 2026: Node 20 is removed from GitHub-hosted runners entirely. `gitleaks-action@v2` stops working regardless of any opt-out flag." Actions still on the Node 20 runtime (our `actions/setup-node@v4`, `gitleaks/gitleaks-action@v2`; `actions/checkout@v4` is the same class) fail or are at immediate risk.
+2. **CI run #1 evidence** (2026-11-28, commit `d21c4d2`): all four jobs (quality, build, migrations, worker) failed at `Run actions/setup-node@v4`, every subsequent step skipped.
+3. **Replacement versions (all published ≥14 days before the 2026-11-13 cutoff):** `actions/setup-node` v7.1.0 (published 2026-10-08, Node 24 runtime); `actions/checkout` v7.0.1 (published 2026-07-20); `gitleaks/gitleaks-action` v3.0.0 (published 2026-05-30, "runtime `node20` → `node24`", "No changes to inputs, outputs, or behavior").
+
+Implications: `.github/workflows/ci.yml` now pins checkout@v7, setup-node@v7 and gitleaks-action@v3. Any future action added to CI must not use the Node 20 runtime.
+
+## V-GITLEAKS — gitleaks license and maintenance status (Stage 1)
+
+- Verified: 28 November 2026, by AI (Qoder), closing the audit's gitleaks license question.
+- Sources (fetched 2026-11-28): https://raw.githubusercontent.com/gitleaks/gitleaks/master/LICENSE (fetched 2026-11-28) and https://github.com/gitleaks/gitleaks
+
+Facts:
+
+1. **gitleaks is MIT licensed.** LICENSE header: "MIT License / Copyright (c) 2019 Zachary Rice". An earlier claim that it was GPL was wrong; MIT imposes no copyleft or usage restriction, so the license is fine for a personal-account GitHub repo and an org alike.
+2. **Maintenance status:** the gitleaks README states "Gitleaks is feature complete. I'm not merging new features into Gitleaks. Future releases will be security patches only." — acceptable for a CI secret scanner; the gitleaks-action v3 migration keeps the action itself current.
+
+Implications: no change needed for the license; the repo living under Zeyada's personal account (mozeyada/justfishd) is not a problem for running gitleaks in CI.
 
 ## Pending (no code until entries exist)
 

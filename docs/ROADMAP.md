@@ -27,7 +27,7 @@ The project folder and the product/company name are both `JustFishd`. Q6 spellin
 
 - **Buyer:** any signed-in person or business account. Do not ask why they buy. The collection code may be presented by a friend.
 - **Seller:** one approved seller account with an owner user in v1. Use the same sign-in for buyer and seller access. Seller routes require approved seller membership and server-side checks.
-- **Founder admin:** allow-listed founders only, with MFA and an audit record for every admin or money action.
+- **Founder admin:** allow-listed founders only (no MFA in the pilot — D-08, 28 November 2026), with an audit record for every admin or money action.
 - Buyer storefront, seller portal and founder admin have distinct route groups and navigation. Seller controls do not appear in the buyer experience.
 
 ## 1.3 Pilot flows
@@ -143,7 +143,7 @@ D-DOCKET: confirm this feature and docket-retention period; owners Abdel and Tam
 | API | Separate TypeScript Fastify API; Zod schemas; REST `/v1`; generated OpenAPI | Routes handle HTTP only. |
 | Data | Railway Postgres; Drizzle ORM; forward-only SQL migrations | Enable PITR; restore before live money. |
 | Jobs | Separate TypeScript worker; pg-boss in Postgres | No separate queue database. |
-| Auth | Clerk, email one-time code and Google sign-in | Founder allow-list/MFA; paid plan before live money. V-CLERK current price/features, owner Zeyada, due Stage 0. [Clerk pricing](https://clerk.com/pricing). |
+| Auth | Clerk, email one-time code and Google sign-in | Founder allow-list (no MFA in the pilot — D-08, free Hobby plan); audited admin actions. V-CLERK current price/features, owner Zeyada, due Stage 0. [Clerk pricing](https://clerk.com/pricing). |
 | Payments | Stripe Connect Express, separate charges and transfers | Test mode first; no real payment code before Stage D. Q1 verifies model; Q3 verifies current fees. [Stripe charge types](https://docs.stripe.com/connect/charges). |
 | Files | Private Railway Bucket | Short-lived signed URLs/backend proxy; seller-document originals in OneDrive `02_Supply_and_Fishers`; do not store identity documents. |
 | Hosting | Railway Singapore region | Treat data as offshore; privacy policy covers this with Clerk and Stripe (Q5). |
@@ -225,7 +225,7 @@ Apply every rule to every task. Copy these rules into root `AGENTS.md` in Stage 
 - Seller documents: PDF/JPG/PNG, max 10 MB, sniff content type, private bucket, short-lived signed URLs and random object keys. Listing photo limits per V-PHOTO (decided 18 November 2026).
 - Minimise personal data. Redact emails, phone numbers, order tokens and secrets in logs. Card data never touches JustFishd servers; use Stripe-hosted/Stripe.js collection.
 - Secret scanning in CI and as pre-commit hook.
-- Web security headers. Founder admin routes require allow-listed account plus Clerk MFA.
+- Web security headers. Founder admin routes require the allow-listed account and are audited; MFA is deferred for the pilot (D-08).
 - Dependency audit in CI; fail on high severity.
 - Railway Postgres PITR enabled and restore tested before live money.
 - Keep original seller documents in restricted OneDrive folder. Never store identity documents; Stripe handles identity.
@@ -417,7 +417,7 @@ Document auth, role, schema and errors in OpenAPI. Keep endpoints limited to v1.
 | Catalogue | `GET /v1/species`, `/v1/pickup-points`, `/v1/listings`, `/v1/listings/{id}` | Public listing data only. |
 | Buyer | `POST /v1/orders`, `GET /v1/orders`, `GET /v1/orders/{id}`, `POST /v1/orders/{id}/cases`, `POST /v1/orders/{id}/cancel` | Authenticated owner of order. |
 | Seller | Profile/document submission; pickup-point proposal and linked-point view; listing create/edit/publish/close/cancel; seller orders and own-order CSV export; ready, scan/fallback, seller-cancel and no-show actions. | Approved seller owner; only own orders and linked pickup points. |
-| Founder admin | Seller review/approve/pause; record pickup permission evidence and approve/inactivate points or seller links; order/case queue; refund/resolution; manual broadcast; kill switch; reconcile/export. | Founder allow-list plus MFA; audit each. |
+| Founder admin | Seller review/approve/pause; record pickup permission evidence and approve/inactivate points or seller links; order/case queue; refund/resolution; manual broadcast; kill switch; reconcile/export. | Founder allow-list (no MFA in the pilot — D-08); audit each. |
 | Pickup points | `POST /v1/seller/pickup-point-proposals`; `GET /v1/seller/pickup-points`; founder `POST /v1/admin/pickup-points/{id}/approve` and seller-link management. | Seller proposes; founders record permission and approve; audit each action. |
 | Stripe webhook | `POST /webhooks/stripe` | Signature verified; idempotent processing. |
 
@@ -428,15 +428,15 @@ Do not treat an open item as settled. Record the answer and evidence in the trac
 
 | ID | Question or decision | Owner | Due |
 |---|---|---|---|
-| Q1 | Does holding buyer funds for at least 24 hours before transfer to sellers using Stripe Connect separate charges and transfers raise a financial-services-law issue or breach Stripe Connect terms for this model? | Abdel (Lawyer) | Before Stage D live mode |
+| Q1 | Does holding buyer funds for at least 24 hours before transfer to sellers using Stripe Connect separate charges and transfers raise a financial-services-law issue or breach Stripe Connect terms for this model? | Abdel (Lawyer) | Before Stage D coding (pulled forward 28 November 2026) |
 | Q2 | Under the marketplace/agent model, is JustFishd turnover for GST purposes only its commission rather than gross fish sales? Confirm what each receipt must say and who issues it. | Abdel (Accountant and partner) | Before first live sale |
-| Q3 | Calculate margin at A$30, A$60 and A$150 orders using current Stripe Australia per-transaction and Connect fees, refund-fee treatment, payout timing and GST on commission after registration. | Zeyada | Before Stage D live mode |
+| Q3 | Calculate margin at A$30, A$60 and A$150 orders using current Stripe Australia per-transaction and Connect fees, refund-fee treatment, payout timing and GST on commission after registration. | Zeyada | Before Stage D coding (pulled forward 28 November 2026) |
 | Q4 | Confirm suitable product and public liability insurance and required cover for the pilot. | Abdel | Before first live sale |
 | Q5 | Prepare privacy policy coverage for offshore Railway hosting, Stripe and Clerk, including optional buyer business details and sharing those details only with the seller for that buyer's order. | Abdel | Before first live sale |
 | Q6 | Name: JustFishd (D-01). Domain availability confirmed (Zeyada, 22 November 2026); purchase is a founders task pending ABN — tech treats the domain as owned. Trademark: search before any trademark spend; registration deferred to post-pilot unless a live conflict is found. | Founders | Purchase before go-live |
 | Q7 | Lawyer verifies the eight terms inputs in Part 1 §1.6 against actual checkout and handover. Do not draft terms in this roadmap. | Abdel, Lawyer | Before first live sale |
 | Q8 | Confirm Stripe Connect platform profile requirements and current review time; start profile setup early. | Abdel, Zeyada | Stage 0; review time before Stage D |
-| V-CLERK | Verified 25 November 2026 (evidence in `docs/VERIFY-LOG.md`, from clerk.com/pricing): free Hobby plan = 50,000 retained users, production-ready, email codes + Google sign-in; MFA requires Pro (US$20/mo annual, US$25 monthly). Remaining: Zeyada opens the Clerk account. | Zeyada | Done — evidence recorded; account opening remains |
+| V-CLERK | Verified 25 November 2026 (evidence in `docs/VERIFY-LOG.md`, from clerk.com/pricing): free Hobby plan = 50,000 retained users, production-ready, email codes + Google sign-in; MFA requires Pro (US$20/mo annual, US$25 monthly). D-08 (28 November 2026): no founder MFA in the pilot — allow-list only, free Hobby plan. Remaining: Zeyada opens the Clerk account. | Zeyada | Done — evidence recorded; account opening remains |
 | V-PHOTO | Decided 18 November 2026 (Zeyada delegated to AI; values confirmed): accept JPEG/PNG/WebP, max 10 MB upload; server-side resize to 1600 px longest edge, JPEG quality 80, EXIF/GPS stripped; reject HEIC and images under 400 px longest edge; private bucket, random keys, signed URLs 15-minute TTL, `Cache-Control: private, max-age=300`. | Zeyada | Done — implemented Stage B |
 | V-ALERT | Verify consent, unsubscribe and data-retention rules before building opt-in email alerts. | Abdel | Before post-pilot alert feature |
 | V-HANDLING | Verify buyer-facing handling advice (keep chilled, collect within the window) before wording is published. | Abdel | Stage C |
@@ -478,7 +478,7 @@ Gate evidence: green CI run, migration output and staging/local environment conf
 
 ### Stage A — Access
 
-Tasks: **TA.1** integrate Clerk email one-time code and Google sign-in; **TA.2** implement buyer default, seller membership and founder allow-list; **TA.3** protect seller/admin route groups and API authorization; **TA.4** require founder MFA and audit admin access.
+Tasks: **TA.1** integrate Clerk email one-time code and Google sign-in; **TA.2** implement buyer default, seller membership and founder allow-list; **TA.3** protect seller/admin route groups and API authorization; **TA.4** audit admin access (founder MFA deferred for the pilot — D-08).
 
 Acceptance: buyer cannot access another user's data; buyer sees no seller/admin navigation; unapproved seller and non-allow-listed founder are denied; roles are enforced by API, not just UI.
 
@@ -487,6 +487,8 @@ Gate evidence: role/ownership test results and approved founder access list. Pai
 ### Stage B — Sellers, pickup points and listings
 
 Tasks: **TB.1** implement seller, vessel and document records with `valid_until`; **TB.2** founder evidence review and seller approval/pause; **TB.3** let sellers propose pickup points, then have founders record permission evidence and approve points; link each seller to approved points, allowing two sellers to share one point; **TB.4** implement listing/species/profile data and required photo upload; **TB.5** enforce expiry alerts, current documents, permitted species and seller-linked approved pickup point; **TB.6** record cancellation reason/time; decide D-LC before applying any late-cancellation penalty; **TB.7** implement private photo API route, cache headers and short-lived signed access; compress/resize uploads within V-PHOTO limits.
+
+Prerequisites (decided 28 November 2026): V-FISHER, V-DOCKET, D-DOCKET and D-LC are closed before Stage B coding starts. Stage B introduces the shared `packages/domain` package (D-10).
 
 Acceptance: only approved sellers with current required evidence and an approved pickup point linked to that seller can publish; multiple sellers may share a point. One required private photo is served through the photo API with cache headers and short-lived signed access; upload compression/resizing obeys V-PHOTO limits. Listing shows catch date/time, method, area, vessel, boat mark, seller profile, optional size note and species notes. QLD licence/Safe Food requirements must be checked against current official guidance before approving each seller; this roadmap does not replace that check. [Business Queensland commercial fishing licence](https://www.business.qld.gov.au/industries/farms-fishing-forestry/fisheries/authorities/licences/primary-commercial-fishing); [Safe Food Queensland seafood scheme](https://www.safefood.qld.gov.au/food-business/want-sell-supply/seafood-scheme/).
 
@@ -555,7 +557,7 @@ Place this self-contained rule list in repository-root `AGENTS.md` before featur
 5. Store money as integer AUD cents, weight as integer grams, timestamps UTC; display/use Brisbane time. Never use floating point for money.
 6. Use forward-only migrations, database constraints, transactions and conditional stock updates. Never hard-delete financial records.
 7. Make payment, refund, reversal, transfer, jobs and webhook processing idempotent. Never mark payment/order success from browser input.
-8. Enforce authentication, role and resource ownership in API. Founder routes require allow-list and MFA. Audit all state, admin and money actions.
+8. Enforce authentication, role and resource ownership in API. Founder routes require the allow-list and are audited; MFA is deferred for the pilot (D-08). Audit all state, admin and money actions.
 9. Minimise personal information. Keep secrets out of code/logs. Keep files private; use signed URLs/proxy. Do not store seller identity documents.
 10. Add table-driven allowed/forbidden transition tests, money tests, race tests and failure-path tests. Use real Postgres for integration tests.
 11. Follow dependency review, Git/CI, PR and definition-of-done rules in §2.4. Do not add dependencies without evidence and approval in the PR.

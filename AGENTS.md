@@ -11,7 +11,7 @@ Read this file first, then `docs/BUILD-LOG.md` (where we are and what's next), `
 5. Money = integer AUD cents (`bigint`), weight = integer grams, timestamps UTC; business time is `Australia/Brisbane` (UTC+10, no DST). Never floating point for money. Totals are snapshotted at order creation and never recomputed.
 6. Forward-only SQL migrations; invariants enforced with CHECK/UNIQUE/NOT NULL/FK; conditional stock updates; never hard-delete financial records.
 7. Payments, refunds, transfers, jobs and webhooks are idempotent. Only verified provider webhook events mark a payment successful — never browser input.
-8. Deny by default: authentication, roles and resource ownership enforced in the API. Founder routes require allow-list + MFA and are audited.
+8. Deny by default: authentication, roles and resource ownership enforced in the API. Founder routes require the allow-list and are audited; MFA is deferred for the pilot (D-08, 28 November 2026).
 9. Minimise personal data; secrets never in code, logs or commits (commit `.env.example`, never `.env`); private bucket with short-lived signed URLs; never store seller identity documents (Stripe handles identity); card data never touches our servers.
 10. Tests: table-driven transition tests, money property tests, race tests, authorization matrix per endpoint; real Postgres for integration tests; recorded real provider fixtures for webhooks.
 11. Dependencies: exact pinned versions, nothing released in the last 14 days, read the installed types before using an API. New dependencies need evidence and approval in the PR.
