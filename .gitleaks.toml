@@ -1,0 +1,16 @@
+# Gitleaks configuration for JustFishd.
+#
+# The docs/ directory contains curl examples for the project's own API that use
+# deterministic fake dev tokens (e.g. fake_buyer_alice from the fake identity
+# provider). Real secrets never enter the repo (AGENTS.md rule 9).
+title = "JustFishd gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "curl-auth-header"
+
+[[rules.allowlists]]
+description = "docs curl examples use deterministic fake dev tokens"
+paths = ['''docs/''']
