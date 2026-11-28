@@ -138,6 +138,20 @@ Facts:
 
 Implications for JustFishd: TA.1b pins the two Clerk packages at 7.10.0/3.29.0; the web runs `clerkMiddleware()` (session sync only) from `src/proxy.ts`; the API verifies Bearer tokens through `verifyToken` with `authorizedParties`; Google sign-in works on the dev instance with Clerk's shared credentials and needs Zeyada's Google Cloud credentials before production (Stage F pre-live list).
 
+### V-CLERK-SDK addendum — live verification results (TA.1b, 28 November 2026)
+
+- Verified live on the local dev instance (`superb-wasp-1736.clerk.accounts.dev`) with real keys, Zeyada's account, and a real email-code sign-in on http://localhost:3000.
+
+Facts:
+
+1. **End-to-end chain proven.** Browser sign-in → session token → Fastify `verifyToken(secretKey, authorizedParties)` → adapter email resolution → request proceeds (404 `NOT_FOUND` on the unknown probe route in ~450 ms, versus 401 `UNAUTHORIZED` for garbage tokens). The observed session JWT carries `azp=http://localhost:3000`, `iss=https://superb-wasp-1736.clerk.accounts.dev`, `sub`, `sid`, `sts=active`, `fva`, `nbf/iat/exp` — and **no `email` claim**, confirming the adapter's `users.getUser(userId).primaryEmailAddress` fallback ran live (the request would have 401'd otherwise).
+2. **Session token TTL is 60 seconds** (`exp − iat = 60` across three minted tokens). Several 401s during manual verification were `token-expired` (`_TokenVerificationError`, reason `token-expired`) from the gap between minting and use — not adapter failures. Any test tooling that mints a session token must use it within 60 s.
+3. **Backend "testing tokens" are not session tokens.** `client.testingTokens.createTestingToken()` (installed `@clerk/backend@3.29.0` `TestingTokenAPI`) produces a token the API correctly rejects with 401 — it cannot stand in for a real session in API tests.
+4. **Without a publishable key, ClerkProvider fails every page at runtime** with `throwMissingPublishableKeyError` (HTTP 500) — fail-closed; `next build` still passes without any Clerk keys, so CI needs no placeholder keys.
+5. **`next dev` rewrites `apps/web/next-env.d.ts`** to import `.next/dev/types/...` while `next build` writes `.next/types/...`; plain `tsc` does not error on the missing generated imports (verified empirically), so either variant is CI-safe — the committed file keeps the build variant.
+
+Implications: TA.1b is verified; Stage B+ integration tests that need real session tokens must mint and use them within the 60 s TTL (or mint via a browser automation session). No code changes resulted from the live run.
+
 ## Pending (no code until entries exist)
 
 | ID | Item | Owner | Due |
