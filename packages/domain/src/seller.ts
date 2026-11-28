@@ -1,6 +1,20 @@
 export const SELLER_STATUSES = ['draft', 'pending', 'approved', 'rejected', 'paused'] as const;
 export type SellerStatus = (typeof SELLER_STATUSES)[number];
 
+// Founder review transitions (TB.2). The seller-side submission transitions
+// (draft → pending, rejected → pending) arrive with the profile flow (TB.4).
+const SELLER_TRANSITIONS: Readonly<Record<SellerStatus, readonly SellerStatus[]>> = {
+  draft: [],
+  pending: ['approved', 'rejected'],
+  approved: ['paused'],
+  rejected: [],
+  paused: ['approved'],
+};
+
+export function canTransitionSeller(from: SellerStatus, to: SellerStatus): boolean {
+  return SELLER_TRANSITIONS[from].includes(to);
+}
+
 export const SELLER_PRIMARY_METHODS = ['line', 'net', 'other'] as const;
 export type SellerPrimaryMethod = (typeof SELLER_PRIMARY_METHODS)[number];
 
