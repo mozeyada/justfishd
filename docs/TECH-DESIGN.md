@@ -86,7 +86,7 @@ docs            this design, ADRs, verify-log, data model, test plans, stage-gat
 
 ### 4.4 Environments
 
-- **Local:** Docker Compose Postgres, fake payment/dispatch providers, no real credentials ever.
+- **Local:** Docker Compose Postgres, fake payment/dispatch/identity providers, no real credentials ever.
 - **Staging:** Railway Singapore, separate DB/bucket, Stripe test mode only after Stage D; no live customer data.
 - **Production:** Railway Singapore, tagged releases, founder approval; live payments only after the Stage F gate.
 
@@ -205,7 +205,7 @@ All external calls sit behind interfaces. Services never import provider SDKs di
 - `PaymentProvider`: `createPaymentIntent(order, idempotencyKey)`, `createOffSessionCharge(order, paymentMethodRef, idempotencyKey)` (subscriptions), `refund(intentRef, amountCents, idempotencyKey)`, `createTransfer(order, amountCents)`, `getPaymentState(intentRef)`, `verifyWebhook(rawBody, signature)`, `normalizeWebhook(event)`.
   - `FakePaymentProvider` (Stage C only): deterministic, DB-backed, configurable auto-success/failure/latency; ids prefixed `fake_`; emits normalized events so all webhook handling is exercised with the fake.
   - `StripePaymentProvider` (Stage D+): implemented only against current official Stripe docs (Q1/Q3/V-WALLET first). Card data never touches our servers; Stripe-hosted UI collection.
-- `IdentityProvider`: `verifySession(token) → { userId, email }` — Clerk implementation.
+- `IdentityProvider`: `verifySession(token) → { userId, email }` — Clerk implementation (TA.1b; needs the Clerk account, a human task). `FakeIdentityProvider` (Stage A local dev/tests only): in-memory, deterministic tokens (prefix `fake_`, e.g. `fake_buyer_alice`, `fake_founder_zee`); invalid tokens reject with `UNAUTHORIZED`. `IDENTITY_PROVIDER=fake` refuses to start in production (fail-closed) until the Clerk adapter lands.
 - `StorageProvider`: `putObject(key, bytes, mime)`, `signedGetUrl(key, ttlSeconds)`, `delete(key)` — S3-compatible (Railway Bucket). Random object keys; short-lived signed URLs; seller documents never public.
 - `EmailProvider`: `send(template, to, payload)` — called only from the notification outbox. Provider per V-EMAIL.
 - `DispatchProvider` (defined now, implemented P2): `createQuote(order)`, `dispatch(task)`, `getTaskState(ref)`, `verifyWebhook(raw, sig)`, `normalizeWebhook(event)`. The `seller_run` method is not a provider — the fisher records states manually in-app.

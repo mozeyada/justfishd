@@ -38,10 +38,18 @@ curl http://localhost:4000/healthz   # {"status":"ok"}
 curl http://localhost:4000/readyz    # {"status":"ok","database":"ok"} once Postgres is up
 ```
 
+Stage A (deny by default): every route except `/healthz` and `/readyz` requires a session token. Local dev uses the fake identity provider (`IDENTITY_PROVIDER=fake`) with deterministic dev tokens (`fake_buyer_alice`, `fake_founder_zee`):
+
+```bash
+curl -i http://localhost:4000/nope                                          # 401 UNAUTHORIZED — deny by default
+curl -i -H "Authorization: Bearer fake_buyer_alice" http://localhost:4000/nope   # 404 NOT_FOUND — authenticated, unknown route
+```
+
 The OpenAPI spec is generated from the Zod schemas via `app.swagger()`; an HTTP endpoint for it arrives with `@fastify/swagger-ui` in a later stage.
 
 ## Rules
 
 - Never run real provider credentials locally — local development uses fake providers only (TECH-DESIGN §4.4).
+- Never set `IDENTITY_PROVIDER=fake` in production — the API fails to start by design.
 - Never commit `.env` — `.gitignore` excludes it; `.env.example` is the committed template.
 - Migrations are forward-only: never edit or delete an applied migration (AGENTS.md rule 6).

@@ -11,6 +11,7 @@ const baseEnv: Env = {
   API_PORT: 4000,
   LOG_LEVEL: 'info',
   NODE_ENV: 'production',
+  IDENTITY_PROVIDER: 'fake',
 };
 
 function captureStream(): { chunks: string[]; stream: Writable } {

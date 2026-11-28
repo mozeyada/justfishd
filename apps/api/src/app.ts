@@ -11,10 +11,13 @@ import {
 
 import { AppError } from '@justfishd/contracts';
 
+import { FakeIdentityProvider } from './adapters/fake-identity-provider.js';
 import { createDbPool } from './db/client.js';
 import type { Env } from './env.js';
 import { buildLoggerOptions } from './lib/logger.js';
 import { generateRequestId, isValidRequestId } from './lib/request-id.js';
+import { registerAuth } from './plugins/auth.js';
+import type { IdentityProviderPort } from './ports/identity-provider.js';
 import { HealthRepository } from './repositories/health-repository.js';
 import { healthRoutes } from './routes/health.js';
 import { HealthService } from './services/health-service.js';
@@ -40,7 +43,21 @@ function isValidationError(error: unknown): error is FastifyError {
   return typeof error === 'object' && error !== null && 'validation' in error;
 }
 
-export async function buildApp(env: Env): Promise<AppInstance> {
+const PUBLIC_PATHS = ['/healthz', '/readyz'] as const;
+
+export interface BuildAppOptions {
+  identityProvider?: IdentityProviderPort;
+}
+
+function createIdentityProvider(env: Env): IdentityProviderPort {
+  if (env.NODE_ENV === 'production' && env.IDENTITY_PROVIDER === 'fake') {
+    throw new Error('IDENTITY_PROVIDER=fake is not allowed in production');
+  }
+  return new FakeIdentityProvider();
+}
+
+export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise<AppInstance> {
+  const identityProvider = options.identityProvider ?? createIdentityProvider(env);
   const app = Fastify({
     logger: buildLoggerOptions(env),
     genReqId: requestIdGenerator,
@@ -85,6 +102,8 @@ export async function buildApp(env: Env): Promise<AppInstance> {
       requestId: request.id,
     });
   });
+
+  registerAuth(app, { identityProvider, publicPaths: PUBLIC_PATHS });
 
   const pool = createDbPool(env.DATABASE_URL);
   app.decorate('healthService', new HealthService(new HealthRepository(pool)));

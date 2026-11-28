@@ -9,6 +9,7 @@ const env: Env = {
   API_PORT: 4000,
   LOG_LEVEL: 'silent',
   NODE_ENV: 'test',
+  IDENTITY_PROVIDER: 'fake',
 };
 
 function healthServiceReturning(ready: boolean): HealthServicePort {
@@ -52,7 +53,11 @@ describe('api routes', () => {
   });
 
   it('returns the NOT_FOUND envelope for unknown routes', async () => {
-    const response = await app.inject({ method: 'GET', url: '/nope' });
+    const response = await app.inject({
+      method: 'GET',
+      url: '/nope',
+      headers: { authorization: 'Bearer fake_buyer_alice' },
+    });
     expect(response.statusCode).toBe(404);
     const body = response.json<{ code: string; message: string; requestId: string }>();
     expect(body.code).toBe('NOT_FOUND');
@@ -64,7 +69,7 @@ describe('api routes', () => {
     const response = await app.inject({
       method: 'GET',
       url: '/nope',
-      headers: { 'x-request-id': 'test-request-123' },
+      headers: { authorization: 'Bearer fake_buyer_alice', 'x-request-id': 'test-request-123' },
     });
     const body = response.json<{ requestId: string }>();
     expect(body.requestId).toBe('test-request-123');
@@ -74,7 +79,7 @@ describe('api routes', () => {
     const response = await app.inject({
       method: 'GET',
       url: '/nope',
-      headers: { 'x-request-id': 'bad!!id' },
+      headers: { authorization: 'Bearer fake_buyer_alice', 'x-request-id': 'bad!!id' },
     });
     const body = response.json<{ requestId: string }>();
     expect(body.requestId).toMatch(/^[A-Za-z0-9-]{8,64}$/);

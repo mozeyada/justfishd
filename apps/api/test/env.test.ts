@@ -14,11 +14,18 @@ describe('loadEnv', () => {
     );
   });
 
+  it('fails closed on an unknown IDENTITY_PROVIDER', () => {
+    expect(() => loadEnv({ DATABASE_URL: 'postgres://x', IDENTITY_PROVIDER: 'magic' })).toThrow(
+      /Invalid environment configuration/,
+    );
+  });
+
   it('applies defaults', () => {
     const env = loadEnv({ DATABASE_URL: 'postgres://x' });
     expect(env.API_PORT).toBe(4000);
     expect(env.LOG_LEVEL).toBe('info');
     expect(env.NODE_ENV).toBe('development');
+    expect(env.IDENTITY_PROVIDER).toBe('fake');
   });
 
   it('coerces a string port to a number', () => {
