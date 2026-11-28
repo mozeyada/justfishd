@@ -95,8 +95,11 @@ Facts:
 1. **The Node 20 runtime was removed from GitHub-hosted runners on 16 September 2026.** gitleaks-action v3.0.0 release notes (published 2026-05-30): "September 16, 2026: Node 20 is removed from GitHub-hosted runners entirely. `gitleaks-action@v2` stops working regardless of any opt-out flag." Actions still on the Node 20 runtime (our `actions/setup-node@v4`, `gitleaks/gitleaks-action@v2`; `actions/checkout@v4` is the same class) fail or are at immediate risk.
 2. **CI run #1 evidence** (2026-11-28, commit `d21c4d2`): all four jobs (quality, build, migrations, worker) failed at `Run actions/setup-node@v4`, every subsequent step skipped.
 3. **Replacement versions (all published ≥14 days before the 2026-11-13 cutoff):** `actions/setup-node` v7.1.0 (published 2026-10-08, Node 24 runtime); `actions/checkout` v7.0.1 (published 2026-07-20); `gitleaks/gitleaks-action` v3.0.0 (published 2026-05-30, "runtime `node20` → `node24`", "No changes to inputs, outputs, or behavior").
+4. **CI run #2 evidence** (2026-11-28, commit `1324489`): all four jobs failed at the setup-node@v7 step with the annotation "Unable to locate executable file: pnpm. Please verify either the file path exists or the file can be found within a directory specified by the PATH environment variable." — `cache: pnpm` requires the pnpm binary when setup-node runs, but our workflow only ran `corepack enable` *after* setup-node.
+5. **Corepack is not distributed with Node 25+.** "Corepack is distributed with Node.js from version 14.19.0 up to (but not including) 25.0.0" (Node.js corepack docs, and the TSC vote reported 19 March 2025: https://socket.dev/blog/node-js-tsc-votes-to-stop-distributing-corepack). Node 26 (our CI runtime) therefore has no corepack — the `corepack enable` step would have failed next even with the cache fixed.
+6. **`pnpm/action-setup` v6.1.1** (published 2026-11-03, ≥14 days) installs pnpm before setup-node; combined with `version: 12.23.0` (the exact `packageManager` pin) and `cache: pnpm`, this is the supported pattern.
 
-Implications: `.github/workflows/ci.yml` now pins checkout@v7, setup-node@v7 and gitleaks-action@v3. Any future action added to CI must not use the Node 20 runtime.
+Implications: `.github/workflows/ci.yml` now pins checkout@v7, pnpm/action-setup@v6 (pnpm 12.23.0), setup-node@v7 and gitleaks-action@v3, with no corepack usage. Any future action added to CI must not use the Node 20 runtime and must not rely on corepack under Node 25+.
 
 ## V-GITLEAKS — gitleaks license and maintenance status (Stage 1)
 

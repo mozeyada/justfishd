@@ -5,7 +5,7 @@ Prerequisites (Windows, Git Bash):
 - Node.js ≥24 (26 LTS recommended — upgrade when convenient; VERIFY-LOG V-RUNTIME)
 - Git 2.x
 - Docker Desktop (free) — for local Postgres
-- pnpm via Corepack (no global install): Node ships `corepack`; run `corepack pnpm --version` — it downloads the version pinned in `package.json` (`packageManager`).
+- pnpm via Corepack (no global install): Node ships `corepack` only up to Node 24 (removed from the Node 25+ distribution — V-ACTIONS); run `corepack pnpm --version` — it downloads the version pinned in `package.json` (`packageManager`). CI does not use Corepack: it installs pnpm 12.23.0 via `pnpm/action-setup@v6`.
 
 Note for this machine: `corepack enable` failed (needs admin on `C:\Program Files\nodejs`), so `pnpm` shims live at `C:\Users\Zee\bin` (`pnpm.cmd` for cmd/PowerShell, `pnpm` for Git Bash). That directory is on PATH. If `pnpm` is not found in a fresh shell, use `corepack pnpm` instead.
 
