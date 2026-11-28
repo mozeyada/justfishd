@@ -1,6 +1,7 @@
-import 'dotenv/config';
-
+import { config as loadDotenv } from 'dotenv';
 import { resolve } from 'node:path';
+
+loadDotenv({ path: resolve(import.meta.dirname, '../../../.env') });
 
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';

@@ -11,6 +11,7 @@ import {
 
 import { AppError } from '@justfishd/contracts';
 
+import { ClerkIdentityProvider } from './adapters/clerk-identity-provider.js';
 import { FakeIdentityProvider } from './adapters/fake-identity-provider.js';
 import { createDbPool } from './db/client.js';
 import type { Env } from './env.js';
@@ -50,7 +51,21 @@ export interface BuildAppOptions {
 }
 
 function createIdentityProvider(env: Env): IdentityProviderPort {
-  if (env.NODE_ENV === 'production' && env.IDENTITY_PROVIDER === 'fake') {
+  if (env.IDENTITY_PROVIDER === 'clerk') {
+    if (env.CLERK_SECRET_KEY === undefined) {
+      throw new Error('CLERK_SECRET_KEY is required when IDENTITY_PROVIDER=clerk');
+    }
+    if (env.CLERK_AUTHORIZED_PARTIES === undefined) {
+      throw new Error('CLERK_AUTHORIZED_PARTIES is required when IDENTITY_PROVIDER=clerk');
+    }
+    return new ClerkIdentityProvider({
+      secretKey: env.CLERK_SECRET_KEY,
+      authorizedParties: env.CLERK_AUTHORIZED_PARTIES.split(',')
+        .map((party) => party.trim())
+        .filter((party) => party !== ''),
+    });
+  }
+  if (env.NODE_ENV === 'production') {
     throw new Error('IDENTITY_PROVIDER=fake is not allowed in production');
   }
   return new FakeIdentityProvider();

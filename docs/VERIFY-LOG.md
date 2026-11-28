@@ -113,10 +113,35 @@ Facts:
 
 Implications: no change needed for the license; the repo living under Zeyada's personal account (mozeyada/justfishd) is not a problem for running gitleaks in CI.
 
+## V-CLERK-SDK — Clerk SDK versions and integration facts (Stage A, TA.1b)
+
+- Verified: 28 November 2026, by AI (Qoder), before writing any Clerk adapter/integration code. Zeyada created the Clerk application the same day (dashboard wizard; keys added to local `.env` by her — never committed).
+- Sources (fetched 2026-11-28):
+  - Next.js quickstart: https://clerk.com/docs/quickstarts/nextjs
+  - clerkMiddleware reference: https://clerk.com/docs/reference/nextjs/clerk-middleware
+  - Backend token verification: https://clerk.com/docs/references/backend/authenticate-request
+  - Manual JWT verification: https://clerk.com/docs/guides/sessions/manual-jwt-verification
+  - Google social connection: https://clerk.com/docs/authentication/social-connections/google
+  - npm registry (versions/dates): https://registry.npmjs.org/@clerk/nextjs, https://registry.npmjs.org/@clerk/backend
+  - Installed package types read before use: `@clerk/backend@3.29.0`, `@clerk/nextjs@7.10.0`, `@clerk/shared@4.50.0` (rule 11).
+
+Facts:
+
+1. **Versions pinned (14-day rule, cutoff 2026-11-14):** `@clerk/nextjs@7.10.0` (published 2026-11-14) and `@clerk/backend@3.29.0` (published 2026-11-14). Newer releases (7.10.10 / 3.33.1, published 2026-11-25) are excluded by the rule. `@clerk/nextjs@7.10.0` depends on `@clerk/backend@^3.29.0`, so the api pin (3.29.0) is exactly the version the web SDK expects. Peer deps: `next ^16.0.10` (we have 16.4.6), react `~19.3.0-0` (we have 19.3.1), node `>=20.9.0`.
+2. **Middleware file naming:** "If you're using Next.js ≤15, name your file `middleware.ts` instead of `proxy.ts`. The code itself remains the same; only the filename changes. Create a `proxy.ts` file at the root of your project, or in your `src/` directory if you have one." We are on Next 16.4.6 → `apps/web/src/proxy.ts`.
+3. **Official matcher** (quoted from the clerkMiddleware reference): `'/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)'`, `'/(api|trpc)(.*)'`, `'/__clerk/(.*)'`.
+4. **Middleware is not for authorization:** "Middleware is not the best place to protect routes. Instead, protect access as close to the resource as possible…" — matches our design: the Fastify API enforces roles/ownership (TA.3); the web proxy only runs session sync. Also: "`createRouteMatcher()` is deprecated" — not used.
+5. **Backend verification:** the documented API is `authenticateRequest()`; it "requires `publishableKey` to be set unless `acceptsToken` is set to `'api_key'` or `'m2m_token'`". The lower-level `verifyToken(token, options)` is exported by `@clerk/backend` and requires "either `jwtKey` or `secretKey`" (from the installed `tokens/verify.d.ts` docs) — our Bearer-token-only Fastify adapter uses `verifyToken` with `secretKey` + `authorizedParties`, which needs no publishable key in the API. `authorizedParties` is explicitly recommended: "For better security, it's highly recommended to explicitly set the `authorizedParties` option… Not setting this value can open your application to CSRF attacks."
+6. **Session token claims** (manual-jwt-verification page): the documented claims are `azp`, `exp`, `nbf` (+ `sts` for Organizations). The docs do **not** document an `email` claim; the installed `JwtPayload` type (`@clerk/shared` `jwtv2.d.ts`) has `sub`, `sid`, `iss`, `azp`, `exp`, `iat`, `nbf` plus an index signature. Therefore the adapter takes `userId` from `sub` and resolves email from a string `email` claim when present, otherwise from `users.getUser(userId).primaryEmailAddress` (installed type `UserApi.d.ts`: `getUser(userId: string): Promise<User>`; `User.d.ts`: `get primaryEmailAddress(): EmailAddress | null`). `TokenVerificationError` is not re-exported from the package index, so the adapter maps **any** `verifyToken` failure to `UNAUTHORIZED` (fail-closed deny).
+7. **Google social (dev):** "For _development instances_, Clerk uses preconfigured shared OAuth credentials and redirect URIs—no other configuration is needed." Dashboard path: SSO connections → Add connection → For all users → Google. **Production requires custom Google Cloud Console OAuth credentials** (client id/secret + authorized origins/redirects) — a human task before live, plus Google's "In production" publishing status.
+8. **Clerk CLI init not used (deviation):** the current quickstart states "Setup is `npx -y clerk@latest init`… Do not install `@clerk/nextjs` or hand-write setup unless it has run and failed". Our case: the Clerk application was already created by Zeyada in the dashboard (keys in her possession), the repo is a pnpm monorepo with the web in `apps/web` and a root `.env`, and the API is Fastify (not a Next.js route handler) — so we followed the documented manual fallback (Step 4/5 of the quickstart: install `@clerk/nextjs`, create the middleware/proxy file, wrap with `<ClerkProvider>`) instead of the CLI. Recorded as a deviation for the PR review.
+
+Implications for JustFishd: TA.1b pins the two Clerk packages at 7.10.0/3.29.0; the web runs `clerkMiddleware()` (session sync only) from `src/proxy.ts`; the API verifies Bearer tokens through `verifyToken` with `authorizedParties`; Google sign-in works on the dev instance with Clerk's shared credentials and needs Zeyada's Google Cloud credentials before production (Stage F pre-live list).
+
 ## Pending (no code until entries exist)
 
 | ID | Item | Owner | Due |
 |---|---|---|---|
-| V-CLERK | Verified 25 November 2026 (entry above); remaining: Zeyada opens the Clerk account | Zeyada | Stage 0 |
+| V-CLERK | Account opened by Zeyada (28 November 2026); SDK facts in V-CLERK-SDK above | Zeyada (account) + AI (evidence) | Done |
 | V-EMAIL | Transactional email provider pricing | Zeyada (open account) + AI (record evidence) | Before purchase / Stage C emails |
 | V-DISPATCH | Dispatch provider terms, food-transport compliance, per-order cost | Zeyada | Before Stage G (P2) |

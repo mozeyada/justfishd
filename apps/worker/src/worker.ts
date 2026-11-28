@@ -1,4 +1,7 @@
-import 'dotenv/config';
+import { config as loadDotenv } from 'dotenv';
+import { resolve } from 'node:path';
+
+loadDotenv({ path: resolve(import.meta.dirname, '../../../.env') });
 
 import { PgBoss } from 'pg-boss';
 

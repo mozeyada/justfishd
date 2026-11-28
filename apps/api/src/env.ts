@@ -5,7 +5,9 @@ const envSchema = z.object({
   API_PORT: z.coerce.number().int().positive().default(4000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  IDENTITY_PROVIDER: z.enum(['fake']).default('fake'),
+  IDENTITY_PROVIDER: z.enum(['fake', 'clerk']).default('fake'),
+  CLERK_SECRET_KEY: z.string().min(1).optional(),
+  CLERK_AUTHORIZED_PARTIES: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
