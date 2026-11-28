@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { buildApp } from '../src/app.js';
-import type { AppInstance } from '../src/app.js';
+import type { AppInstance, BuildAppOptions } from '../src/app.js';
+import { FakeAuditWriter } from '../src/adapters/fake-audit-writer.js';
 import type { Env } from '../src/env.js';
 import { requireRole } from '../src/plugins/require-role.js';
+import type { AuditWriterPort } from '../src/ports/audit-writer.js';
 import type { SellerMembershipRepositoryPort } from '../src/services/role-resolver.js';
 
 const env: Env = {
@@ -21,10 +23,8 @@ const founder = { authorization: 'Bearer fake_founder_zee' };
 
 // Probe groups mirror how Stage B/C route groups will use requireRole:
 // the gate is applied to the scoped instance before its routes are added.
-async function buildProbeApp(
-  sellerMembership?: SellerMembershipRepositoryPort,
-): Promise<AppInstance> {
-  const app = await buildApp(env, { sellerMembership });
+async function buildProbeApp(options: BuildAppOptions = {}): Promise<AppInstance> {
+  const app = await buildApp(env, options);
 
   await app.register(
     (scope) => {
@@ -133,12 +133,89 @@ describe('requireRole denial matrix', () => {
     const failing: SellerMembershipRepositoryPort = {
       isApprovedMember: () => Promise.reject(new Error('db down')),
     };
-    const app = await buildProbeApp(failing);
+    const app = await buildProbeApp({ sellerMembership: failing });
 
     const res = await app.inject({ method: 'GET', url: '/v1/seller/probe', headers: buyer });
     expect(res.statusCode).toBe(500);
     expect(res.json()).toMatchObject({ code: 'INTERNAL' });
 
     await app.close();
+  });
+});
+
+describe('founder access audit (TA.4)', () => {
+  it('records granted and denied founder-gate attempts', async () => {
+    const auditWriter = new FakeAuditWriter();
+    const app = await buildProbeApp({ auditWriter });
+
+    await app.inject({ method: 'GET', url: '/v1/admin/probe', headers: buyer });
+    await app.inject({ method: 'GET', url: '/v1/admin/probe', headers: seller });
+    await app.inject({ method: 'GET', url: '/v1/admin/probe', headers: founder });
+
+    expect(auditWriter.entries).toHaveLength(3);
+    expect(auditWriter.entries.map((entry) => entry.action)).toEqual([
+      'founder_access_denied',
+      'founder_access_denied',
+      'founder_access_granted',
+    ]);
+    expect(auditWriter.entries.map((entry) => entry.actorId)).toEqual([
+      'fake_user_alice',
+      'fake_user_sam',
+      'fake_user_zee',
+    ]);
+    for (const entry of auditWriter.entries) {
+      expect(entry.target).toBe('/v1/admin/probe');
+      expect(entry.ip).toBe('127.0.0.1');
+      expect(entry.requestId).not.toBe('');
+      expect(entry.at).toBeInstanceOf(Date);
+    }
+
+    await app.close();
+  });
+
+  it('does not audit seller-gate attempts', async () => {
+    const auditWriter = new FakeAuditWriter();
+    const app = await buildProbeApp({ auditWriter });
+
+    await app.inject({ method: 'GET', url: '/v1/seller/probe', headers: buyer });
+    await app.inject({ method: 'GET', url: '/v1/seller/probe', headers: seller });
+
+    expect(auditWriter.entries).toHaveLength(0);
+
+    await app.close();
+  });
+
+  it('fails the request when the audit write fails (fail-closed)', async () => {
+    const failingWriter: AuditWriterPort = {
+      write: () => Promise.reject(new Error('audit store down')),
+    };
+    const app = await buildProbeApp({ auditWriter: failingWriter });
+
+    const res = await app.inject({ method: 'GET', url: '/v1/admin/probe', headers: founder });
+    expect(res.statusCode).toBe(500);
+    expect(res.json()).toMatchObject({ code: 'INTERNAL' });
+
+    await app.close();
+  });
+});
+
+describe('FakeAuditWriter', () => {
+  it('keeps only the newest entries up to its capacity', async () => {
+    const writer = new FakeAuditWriter(2);
+    const entry = (actorId: string) => ({
+      actorId,
+      actorEmail: `${actorId}@example.com`,
+      action: 'founder_access_denied' as const,
+      target: '/v1/admin/probe',
+      requestId: 'req-1',
+      ip: '127.0.0.1',
+      at: new Date(),
+    });
+
+    await writer.write(entry('a'));
+    await writer.write(entry('b'));
+    await writer.write(entry('c'));
+
+    expect(writer.entries.map((e) => e.actorId)).toEqual(['b', 'c']);
   });
 });

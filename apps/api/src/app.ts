@@ -12,6 +12,7 @@ import {
 import { AppError } from '@justfishd/contracts';
 
 import { ClerkIdentityProvider } from './adapters/clerk-identity-provider.js';
+import { FakeAuditWriter } from './adapters/fake-audit-writer.js';
 import { FakeIdentityProvider } from './adapters/fake-identity-provider.js';
 import { FakeSellerMembershipRepository } from './adapters/fake-seller-membership-repository.js';
 import { createDbPool } from './db/client.js';
@@ -19,6 +20,7 @@ import type { Env } from './env.js';
 import { buildLoggerOptions } from './lib/logger.js';
 import { generateRequestId, isValidRequestId } from './lib/request-id.js';
 import { registerAuth } from './plugins/auth.js';
+import type { AuditWriterPort } from './ports/audit-writer.js';
 import type { IdentityProviderPort } from './ports/identity-provider.js';
 import { HealthRepository } from './repositories/health-repository.js';
 import { healthRoutes } from './routes/health.js';
@@ -37,6 +39,7 @@ export type AppInstance = FastifyInstance<
 declare module 'fastify' {
   interface FastifyInstance {
     roleResolver: RoleResolver;
+    auditWriter: AuditWriterPort;
   }
 }
 
@@ -58,6 +61,7 @@ const PUBLIC_PATHS = ['/healthz', '/readyz'] as const;
 export interface BuildAppOptions {
   identityProvider?: IdentityProviderPort;
   sellerMembership?: SellerMembershipRepositoryPort;
+  auditWriter?: AuditWriterPort;
 }
 
 function createIdentityProvider(env: Env): IdentityProviderPort {
@@ -137,6 +141,8 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
       parseFounderAllowlist(env.FOUNDER_ALLOWLIST),
     ),
   );
+
+  app.decorate('auditWriter', options.auditWriter ?? new FakeAuditWriter());
 
   const pool = createDbPool(env.DATABASE_URL);
   app.decorate('healthService', new HealthService(new HealthRepository(pool)));
