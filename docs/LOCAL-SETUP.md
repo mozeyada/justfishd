@@ -47,9 +47,22 @@ curl -i -H "Authorization: Bearer fake_buyer_alice" http://localhost:4000/nope  
 
 The OpenAPI spec is generated from the Zod schemas via `app.swagger()`; an HTTP endpoint for it arrives with `@fastify/swagger-ui` in a later stage.
 
+### Clerk (real sign-in, end-to-end)
+
+To exercise real sign-in locally, set in root `.env` (values from Clerk Dashboard → API keys; never committed):
+
+```
+IDENTITY_PROVIDER=clerk
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
+CLERK_SECRET_KEY=sk_test_...
+CLERK_AUTHORIZED_PARTIES=http://localhost:3000
+```
+
+Then run `corepack pnpm dev` (web on `http://localhost:3000`, API on `http://localhost:4000`), click **Sign in** in the web header, and complete an email-code sign-in. The API verifies the Clerk session token on every request — without `CLERK_SECRET_KEY` and `CLERK_AUTHORIZED_PARTIES` it refuses to start (fail-closed). `NEXT_PUBLIC_*` keys are public; the secret key must never appear in client code. Google sign-in needs the Google connection enabled in the Clerk Dashboard (SSO connections → Add connection → For all users → Google; dev uses Clerk's shared OAuth credentials, production needs custom Google Cloud credentials — V-CLERK-SDK).
+
 ## Rules
 
-- Never run real provider credentials locally — local development uses fake providers only (TECH-DESIGN §4.4).
+- Never run real payment or dispatch provider credentials locally — local development uses fake providers only for money movement (TECH-DESIGN §4.4). Clerk test-mode keys (`pk_test_`/`sk_test_`) are the documented local dev flow and are fine.
 - Never set `IDENTITY_PROVIDER=fake` in production — the API fails to start by design.
 - Never commit `.env` — `.gitignore` excludes it; `.env.example` is the committed template.
 - Migrations are forward-only: never edit or delete an applied migration (AGENTS.md rule 6).
