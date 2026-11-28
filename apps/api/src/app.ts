@@ -13,6 +13,7 @@ import { AppError } from '@justfishd/contracts';
 
 import { ClerkIdentityProvider } from './adapters/clerk-identity-provider.js';
 import { FakeIdentityProvider } from './adapters/fake-identity-provider.js';
+import { FakeSellerMembershipRepository } from './adapters/fake-seller-membership-repository.js';
 import { createDbPool } from './db/client.js';
 import type { Env } from './env.js';
 import { buildLoggerOptions } from './lib/logger.js';
@@ -22,6 +23,7 @@ import type { IdentityProviderPort } from './ports/identity-provider.js';
 import { HealthRepository } from './repositories/health-repository.js';
 import { healthRoutes } from './routes/health.js';
 import { HealthService } from './services/health-service.js';
+import { parseFounderAllowlist, RoleResolver } from './services/role-resolver.js';
 
 export type AppInstance = FastifyInstance<
   Server,
@@ -30,6 +32,12 @@ export type AppInstance = FastifyInstance<
   FastifyBaseLogger,
   ZodTypeProvider
 >;
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    roleResolver: RoleResolver;
+  }
+}
 
 function requestIdGenerator(request: IncomingMessage): string {
   const incoming = request.headers['x-request-id'];
@@ -119,6 +127,14 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   });
 
   registerAuth(app, { identityProvider, publicPaths: PUBLIC_PATHS });
+
+  app.decorate(
+    'roleResolver',
+    new RoleResolver(
+      new FakeSellerMembershipRepository(),
+      parseFounderAllowlist(env.FOUNDER_ALLOWLIST),
+    ),
+  );
 
   const pool = createDbPool(env.DATABASE_URL);
   app.decorate('healthService', new HealthService(new HealthRepository(pool)));

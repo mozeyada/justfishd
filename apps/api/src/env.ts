@@ -8,6 +8,8 @@ const envSchema = z.object({
   IDENTITY_PROVIDER: z.enum(['fake', 'clerk']).default('fake'),
   CLERK_SECRET_KEY: z.string().min(1).optional(),
   CLERK_AUTHORIZED_PARTIES: z.string().min(1).optional(),
+  // Comma-separated Clerk userIds or emails. Empty = no founder access (deny).
+  FOUNDER_ALLOWLIST: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

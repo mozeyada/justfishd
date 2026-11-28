@@ -4,6 +4,7 @@ import type { IdentityProviderPort, SessionIdentity } from '../ports/identity-pr
 
 const DEV_IDENTITIES: Readonly<Record<string, SessionIdentity>> = {
   fake_buyer_alice: { userId: 'fake_user_alice', email: 'alice@example.com' },
+  fake_seller_sam: { userId: 'fake_user_sam', email: 'sam@example.com' },
   fake_founder_zee: { userId: 'fake_user_zee', email: 'zee@example.com' },
 };
 

@@ -38,12 +38,14 @@ curl http://localhost:4000/healthz   # {"status":"ok"}
 curl http://localhost:4000/readyz    # {"status":"ok","database":"ok"} once Postgres is up
 ```
 
-Stage A (deny by default): every route except `/healthz` and `/readyz` requires a session token. Local dev uses the fake identity provider (`IDENTITY_PROVIDER=fake`) with deterministic dev tokens (`fake_buyer_alice`, `fake_founder_zee`):
+Stage A (deny by default): every route except `/healthz` and `/readyz` requires a session token. Local dev uses the fake identity provider (`IDENTITY_PROVIDER=fake`) with deterministic dev tokens (`fake_buyer_alice`, `fake_seller_sam`, `fake_founder_zee`):
 
 ```bash
 curl -i http://localhost:4000/nope                                          # 401 UNAUTHORIZED — deny by default
 curl -i -H "Authorization: Bearer fake_buyer_alice" http://localhost:4000/nope   # 404 NOT_FOUND — authenticated, unknown route
 ```
+
+Role resolution (TA.2): the founder allow-list is the `FOUNDER_ALLOWLIST` env var — comma-separated Clerk userIds or emails (emails matched case-insensitively); empty/unset = no founder access. Seller membership is checked through `SellerMembershipRepositoryPort`, which is an in-memory fake until Stage B (TB.1) creates the real tables; the fake grants seller to `fake_user_sam`. Roles are only used once TA.3 wires them into route groups.
 
 The OpenAPI spec is generated from the Zod schemas via `app.swagger()`; an HTTP endpoint for it arrives with `@fastify/swagger-ui` in a later stage.
 
