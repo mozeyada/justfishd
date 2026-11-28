@@ -1,0 +1,30 @@
+{
+  "name": "justfishd",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "typecheck": "turbo typecheck",
+    "lint": "turbo lint",
+    "test": "turbo test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@justfishd/config": "workspace:*",
+    "eslint": "10.14.0",
+    "eslint-config-prettier": "9.1.2",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "railway": "3.16.0",
+    "turbo": "2.11.11",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.72.2"
+  }
+}

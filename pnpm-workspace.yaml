@@ -1,0 +1,9 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# pnpm 12 blocks dependency build scripts by default. esbuild (via tsx and
+# drizzle-kit) needs its postinstall to fetch the platform binary; the binary
+# itself ships as optionalDependencies, not via script download.
+allowBuilds:
+  esbuild: true

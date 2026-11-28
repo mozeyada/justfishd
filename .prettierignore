@@ -1,0 +1,9 @@
+node_modules
+.next
+dist
+coverage
+.turbo
+pnpm-lock.yaml
+docs
+next-env.d.ts
+apps/api/drizzle/meta

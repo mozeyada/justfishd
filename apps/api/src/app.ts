@@ -1,0 +1,104 @@
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+
+import Fastify from 'fastify';
+import type { FastifyBaseLogger, FastifyError, FastifyInstance } from 'fastify';
+import { fastifySwagger } from '@fastify/swagger';
+import {
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
+
+import { AppError } from '@justfishd/contracts';
+
+import { createDbPool } from './db/client.js';
+import type { Env } from './env.js';
+import { buildLoggerOptions } from './lib/logger.js';
+import { generateRequestId, isValidRequestId } from './lib/request-id.js';
+import { HealthRepository } from './repositories/health-repository.js';
+import { healthRoutes } from './routes/health.js';
+import { HealthService } from './services/health-service.js';
+
+export type AppInstance = FastifyInstance<
+  Server,
+  IncomingMessage,
+  ServerResponse,
+  FastifyBaseLogger,
+  ZodTypeProvider
+>;
+
+function requestIdGenerator(request: IncomingMessage): string {
+  const incoming = request.headers['x-request-id'];
+  const candidate = Array.isArray(incoming) ? incoming[0] : incoming;
+  if (candidate !== undefined && isValidRequestId(candidate)) {
+    return candidate;
+  }
+  return generateRequestId();
+}
+
+function isValidationError(error: unknown): error is FastifyError {
+  return typeof error === 'object' && error !== null && 'validation' in error;
+}
+
+export async function buildApp(env: Env): Promise<AppInstance> {
+  const app = Fastify({
+    logger: buildLoggerOptions(env),
+    genReqId: requestIdGenerator,
+  }).withTypeProvider<ZodTypeProvider>();
+
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof AppError) {
+      reply.status(error.statusCode).send({
+        code: error.code,
+        message: error.message,
+        requestId: request.id,
+        ...(error.details !== undefined ? { details: error.details } : {}),
+      });
+      return;
+    }
+
+    if (isValidationError(error) && error.validation !== undefined) {
+      reply.status(400).send({
+        code: 'VALIDATION_FAILED',
+        message: 'Request validation failed',
+        requestId: request.id,
+        details: error.validation,
+      });
+      return;
+    }
+
+    request.log.error({ err: error }, 'unhandled error');
+    reply.status(500).send({
+      code: 'INTERNAL',
+      message: 'Internal server error',
+      requestId: request.id,
+    });
+  });
+
+  app.setNotFoundHandler((request, reply) => {
+    reply.status(404).send({
+      code: 'NOT_FOUND',
+      message: 'Route not found',
+      requestId: request.id,
+    });
+  });
+
+  const pool = createDbPool(env.DATABASE_URL);
+  app.decorate('healthService', new HealthService(new HealthRepository(pool)));
+  app.addHook('onClose', async () => {
+    await pool.end();
+  });
+
+  await app.register(fastifySwagger, {
+    openapi: {
+      info: { title: 'JustFishd API', version: '1.0.0' },
+    },
+  });
+
+  await app.register(healthRoutes);
+
+  return app;
+}

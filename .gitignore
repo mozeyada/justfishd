@@ -1,0 +1,25 @@
+# dependencies
+node_modules/
+
+# environment files — never commit real secrets
+.env
+.env.*
+!.env.example
+
+# builds and test output
+dist/
+.next/
+build/
+coverage/
+.turbo/
+*.tsbuildinfo
+
+# logs
+*.log
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# human ops tracker lives in OneDrive, not in the repo
+docs/TRACKER..docx
