@@ -14,8 +14,7 @@ import { AppError } from '@justfishd/contracts';
 import { ClerkIdentityProvider } from './adapters/clerk-identity-provider.js';
 import { FakeAuditWriter } from './adapters/fake-audit-writer.js';
 import { FakeIdentityProvider } from './adapters/fake-identity-provider.js';
-import { FakeSellerMembershipRepository } from './adapters/fake-seller-membership-repository.js';
-import { createDbPool } from './db/client.js';
+import { createDb, createDbPool } from './db/client.js';
 import type { Env } from './env.js';
 import { buildLoggerOptions } from './lib/logger.js';
 import { generateRequestId, isValidRequestId } from './lib/request-id.js';
@@ -23,6 +22,7 @@ import { registerAuth } from './plugins/auth.js';
 import type { AuditWriterPort } from './ports/audit-writer.js';
 import type { IdentityProviderPort } from './ports/identity-provider.js';
 import { HealthRepository } from './repositories/health-repository.js';
+import { PostgresSellerMembershipRepository } from './repositories/seller-membership-repository.js';
 import { healthRoutes } from './routes/health.js';
 import { HealthService } from './services/health-service.js';
 import { parseFounderAllowlist, RoleResolver } from './services/role-resolver.js';
@@ -134,17 +134,19 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
 
   registerAuth(app, { identityProvider, publicPaths: PUBLIC_PATHS });
 
+  const pool = createDbPool(env.DATABASE_URL);
+  const db = createDb(pool);
+
   app.decorate(
     'roleResolver',
     new RoleResolver(
-      options.sellerMembership ?? new FakeSellerMembershipRepository(),
+      options.sellerMembership ?? new PostgresSellerMembershipRepository(db),
       parseFounderAllowlist(env.FOUNDER_ALLOWLIST),
     ),
   );
 
   app.decorate('auditWriter', options.auditWriter ?? new FakeAuditWriter());
 
-  const pool = createDbPool(env.DATABASE_URL);
   app.decorate('healthService', new HealthService(new HealthRepository(pool)));
   app.addHook('onClose', async () => {
     await pool.end();

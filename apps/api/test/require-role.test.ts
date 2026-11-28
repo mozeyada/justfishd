@@ -21,10 +21,16 @@ const buyer = { authorization: 'Bearer fake_buyer_alice' };
 const seller = { authorization: 'Bearer fake_seller_sam' };
 const founder = { authorization: 'Bearer fake_founder_zee' };
 
+// Test double for the TB.1 real repository: grants seller to the fake dev
+// seller only, with no database access.
+const samMembership: SellerMembershipRepositoryPort = {
+  isApprovedMember: (userId) => Promise.resolve(userId === 'fake_user_sam'),
+};
+
 // Probe groups mirror how Stage B/C route groups will use requireRole:
 // the gate is applied to the scoped instance before its routes are added.
 async function buildProbeApp(options: BuildAppOptions = {}): Promise<AppInstance> {
-  const app = await buildApp(env, options);
+  const app = await buildApp(env, { sellerMembership: samMembership, ...options });
 
   await app.register(
     (scope) => {
@@ -109,7 +115,10 @@ describe('requireRole denial matrix', () => {
   });
 
   it('an empty founder allow-list denies everyone the founder gate', async () => {
-    const noFoundersApp = await buildApp({ ...env, FOUNDER_ALLOWLIST: undefined });
+    const noFoundersApp = await buildApp(
+      { ...env, FOUNDER_ALLOWLIST: undefined },
+      { sellerMembership: samMembership },
+    );
     await noFoundersApp.register(
       (scope) => {
         requireRole(scope, 'founder');

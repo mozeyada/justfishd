@@ -93,7 +93,10 @@ describe('role resolver app wiring', () => {
   };
 
   it('decorates a resolver that resolves the dev identities', async () => {
-    const app = await buildApp(env);
+    const samMembership: SellerMembershipRepositoryPort = {
+      isApprovedMember: (userId) => Promise.resolve(userId === sam.userId),
+    };
+    const app = await buildApp(env, { sellerMembership: samMembership });
 
     await expect(app.roleResolver.resolve(zee)).resolves.toBe('founder');
     await expect(app.roleResolver.resolve(sam)).resolves.toBe('seller');

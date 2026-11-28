@@ -1,3 +1,155 @@
-// Database tables arrive in Stage B (catalog, ordering, payments) per TECH-DESIGN §5.
-// This file stays as the drizzle-kit schema entry point until then.
-export {};
+import type { SellerDocumentKind, SellerPrimaryMethod, SellerStatus } from '@justfishd/domain';
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  boolean,
+  check,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+// Value arrays must mirror @justfishd/domain (compile-checked via satisfies);
+// pgEnum needs literal tuples at runtime, so they live here.
+const SELLER_STATUSES = [
+  'draft',
+  'pending',
+  'approved',
+  'rejected',
+  'paused',
+] as const satisfies readonly SellerStatus[];
+const SELLER_PRIMARY_METHODS = [
+  'line',
+  'net',
+  'other',
+] as const satisfies readonly SellerPrimaryMethod[];
+const SELLER_DOCUMENT_KINDS = [
+  'fishing_authority',
+  'fisher_licence',
+  'safe_food_accreditation',
+  'pickup_permission',
+] as const satisfies readonly SellerDocumentKind[];
+
+export const userStatus = pgEnum('user_status', ['active', 'paused']);
+export const sellerStatus = pgEnum('seller_status', SELLER_STATUSES);
+export const sellerPrimaryMethod = pgEnum('seller_primary_method', SELLER_PRIMARY_METHODS);
+export const sellerDocumentKind = pgEnum('seller_document_kind', SELLER_DOCUMENT_KINDS);
+
+export const users = pgTable('users', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  authSubject: text('auth_subject').notNull().unique(),
+  email: text('email').notNull(),
+  displayName: text('display_name').notNull(),
+  status: userStatus('status').notNull().default('active'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const sellerAccounts = pgTable(
+  'seller_accounts',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    abn: text('abn').notNull().unique(),
+    legalName: text('legal_name').notNull(),
+    tradingName: text('trading_name'),
+    displayName: text('display_name').notNull(),
+    boatName: text('boat_name'),
+    port: text('port'),
+    primaryMethod: sellerPrimaryMethod('primary_method').notNull(),
+    bio: text('bio'),
+    status: sellerStatus('status').notNull().default('draft'),
+    stripeAccountId: text('stripe_account_id'),
+    payoutEnabled: boolean('payout_enabled').notNull().default(false),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    approvedBy: text('approved_by'),
+    // D-LC: platform default 24 h / A$10, seller override within 0–72 h / A$0–A$50.
+    cancelCutoffHours: integer('cancel_cutoff_hours').notNull().default(24),
+    cancelPenaltyCents: bigint('cancel_penalty_cents', { mode: 'bigint' })
+      .notNull()
+      // Raw SQL default: drizzle-kit cannot serialize a BigInt literal default.
+      .default(sql`1000`),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      'seller_accounts_cancel_cutoff_hours_bounds',
+      sql`${table.cancelCutoffHours} >= 0 AND ${table.cancelCutoffHours} <= 72`,
+    ),
+    check(
+      'seller_accounts_cancel_penalty_cents_bounds',
+      sql`${table.cancelPenaltyCents} >= 0 AND ${table.cancelPenaltyCents} <= 5000`,
+    ),
+  ],
+);
+
+export const sellerMembers = pgTable(
+  'seller_members',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    sellerAccountId: uuid('seller_account_id')
+      .notNull()
+      .references(() => sellerAccounts.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('seller_members_user_id_idx').on(table.userId),
+    index('seller_members_seller_account_id_idx').on(table.sellerAccountId),
+    uniqueIndex('seller_members_user_seller_unique').on(table.userId, table.sellerAccountId),
+  ],
+);
+
+export const vessels = pgTable(
+  'vessels',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    sellerAccountId: uuid('seller_account_id')
+      .notNull()
+      .references(() => sellerAccounts.id),
+    name: text('name').notNull(),
+    boatMark: text('boat_mark').notNull(),
+    licence: text('licence').notNull(),
+    permittedSymbols: text('permitted_symbols').array().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('vessels_seller_account_id_idx').on(table.sellerAccountId),
+    uniqueIndex('vessels_seller_boat_mark_unique').on(table.sellerAccountId, table.boatMark),
+    check('vessels_permitted_symbols_not_empty', sql`cardinality(${table.permittedSymbols}) > 0`),
+  ],
+);
+
+export const sellerDocuments = pgTable(
+  'seller_documents',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    sellerAccountId: uuid('seller_account_id')
+      .notNull()
+      .references(() => sellerAccounts.id),
+    vesselId: uuid('vessel_id').references(() => vessels.id),
+    kind: sellerDocumentKind('kind').notNull(),
+    storageKey: text('storage_key').notNull(),
+    mime: text('mime').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    checksum: text('checksum').notNull(),
+    validUntil: timestamp('valid_until', { withTimezone: true }).notNull(),
+    uploadedBy: text('uploaded_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('seller_documents_seller_account_id_idx').on(table.sellerAccountId),
+    index('seller_documents_vessel_id_idx').on(table.vesselId),
+    check('seller_documents_size_bytes_non_negative', sql`${table.sizeBytes} >= 0`),
+  ],
+);

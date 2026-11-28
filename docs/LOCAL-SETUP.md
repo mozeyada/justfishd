@@ -16,7 +16,13 @@ cd /e/JustFishd
 corepack pnpm install          # install workspace dependencies
 cp .env.example .env           # local defaults; never commit .env
 docker compose up -d           # start local Postgres 18 (role justfishd_app, db justfishd)
-corepack pnpm -F @justfishd/api run db:migrate   # apply forward-only migrations (empty journal for now)
+corepack pnpm -F @justfishd/api run db:migrate   # apply forward-only migrations
+```
+
+`docker/postgres/init.sql` also creates the disposable `justfishd_test` database, but it only runs when the Postgres volume is created fresh. On an existing volume, create the test database once:
+
+```bash
+docker exec justfishd-postgres-1 psql -U postgres -c "CREATE DATABASE justfishd_test OWNER justfishd_app;"
 ```
 
 ## Everyday commands (run from the repo root)
@@ -30,6 +36,7 @@ corepack pnpm -F @justfishd/api run db:migrate   # apply forward-only migrations
 | `corepack pnpm -F @justfishd/api run db:generate` | generate a migration from `apps/api/src/db/schema.ts` (after editing the schema) |
 | `corepack pnpm -F @justfishd/api run db:migrate` | apply pending migrations |
 | `corepack pnpm -F @justfishd/api run dev` | API only, watch mode (`http://localhost:4000`) |
+| `TEST_DATABASE_URL=postgres://justfishd_app:justfishd_app@localhost:5432/justfishd_test corepack pnpm -F @justfishd/api run test` | run the real-Postgres integration tests (skipped when `TEST_DATABASE_URL` is unset, e.g. in CI) |
 
 Smoke checks:
 
