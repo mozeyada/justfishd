@@ -6,6 +6,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -151,5 +152,31 @@ export const sellerDocuments = pgTable(
     index('seller_documents_seller_account_id_idx').on(table.sellerAccountId),
     index('seller_documents_vessel_id_idx').on(table.vesselId),
     check('seller_documents_size_bytes_non_negative', sql`${table.sizeBytes} >= 0`),
+  ],
+);
+
+// Append-only (no update/delete paths in code); `target` records the route
+// the actor tried to reach (D-08 audit of founder access attempts).
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    actorId: text('actor_id').notNull(),
+    actorEmail: text('actor_email').notNull(),
+    role: text('role').notNull(),
+    action: text('action').notNull(),
+    target: text('target').notNull(),
+    entityType: text('entity_type'),
+    entityId: uuid('entity_id'),
+    before: jsonb('before'),
+    after: jsonb('after'),
+    requestId: text('request_id').notNull(),
+    ip: text('ip').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('audit_log_actor_id_idx').on(table.actorId),
+    index('audit_log_entity_idx').on(table.entityType, table.entityId),
   ],
 );

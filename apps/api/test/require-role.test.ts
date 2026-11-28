@@ -29,8 +29,14 @@ const samMembership: SellerMembershipRepositoryPort = {
 
 // Probe groups mirror how Stage B/C route groups will use requireRole:
 // the gate is applied to the scoped instance before its routes are added.
+// The real Postgres audit writer is the app default since TB.2; tests inject
+// the in-memory fakes (CI has no Postgres).
 async function buildProbeApp(options: BuildAppOptions = {}): Promise<AppInstance> {
-  const app = await buildApp(env, { sellerMembership: samMembership, ...options });
+  const app = await buildApp(env, {
+    sellerMembership: samMembership,
+    auditWriter: new FakeAuditWriter(),
+    ...options,
+  });
 
   await app.register(
     (scope) => {
@@ -214,8 +220,13 @@ describe('FakeAuditWriter', () => {
     const entry = (actorId: string) => ({
       actorId,
       actorEmail: `${actorId}@example.com`,
+      role: 'buyer' as const,
       action: 'founder_access_denied' as const,
       target: '/v1/admin/probe',
+      entityType: null,
+      entityId: null,
+      before: null,
+      after: null,
       requestId: 'req-1',
       ip: '127.0.0.1',
       at: new Date(),

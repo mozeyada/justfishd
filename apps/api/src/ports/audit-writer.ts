@@ -1,16 +1,33 @@
+import type { Role } from '@justfishd/domain';
+
+export type AuditAction =
+  | 'founder_access_granted'
+  | 'founder_access_denied'
+  | 'seller_approved'
+  | 'seller_rejected'
+  | 'seller_paused'
+  | 'seller_resumed';
+
+// Mirrors the audit_log columns (TECH-DESIGN §5.1) plus `target`, the route
+// the actor tried to reach.
 export interface AuditEntry {
   actorId: string;
   actorEmail: string;
-  action: 'founder_access_granted' | 'founder_access_denied';
-  // Route path the actor tried to reach (e.g. '/v1/admin/probe').
+  role: Role;
+  action: AuditAction;
   target: string;
+  entityType: string | null;
+  entityId: string | null;
+  before: unknown;
+  after: unknown;
   requestId: string;
   ip: string;
   at: Date;
 }
 
-// Append-only audit sink. Stage A: in-memory fake; the real Postgres-backed
-// writer replaces it when the audit_log table arrives with the Stage B schema.
+// Append-only audit sink (D-08 compensating control for deferred MFA).
+// buildApp wires the real Postgres-backed writer over the audit_log table
+// (TB.2); tests inject the in-memory fake through the DI seam.
 export interface AuditWriterPort {
   write(entry: AuditEntry): Promise<void>;
 }

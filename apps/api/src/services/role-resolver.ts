@@ -1,6 +1,6 @@
-import type { SessionIdentity } from '../ports/identity-provider.js';
+import type { Role } from '@justfishd/domain';
 
-export type Role = 'founder' | 'seller' | 'buyer';
+import type { SessionIdentity } from '../ports/identity-provider.js';
 
 export interface SellerMembershipRepositoryPort {
   isApprovedMember(userId: string): Promise<boolean>;
