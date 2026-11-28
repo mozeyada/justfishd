@@ -81,6 +81,16 @@ Facts:
 4. **Corollary for D-DOCKET:** the planned seller-only CSV export is optional for the pilot; its value is letting a seller self-generate a docket for their own wholesale sales made outside the platform.
 5. **Related guardrail confirmed** (Sch 1, "Selling Queensland fisheries resources before second point of sale"): selling QLD-caught fish before the second point of sale is a prescribed act that only the authority holder (or a person acting under the authority, who must give the buyer the authority number) may do. Pilot sellers sell their own catch under their own authority, which is consistent with this; reselling fish bought from someone else would be a different, out-of-scope model.
 
+## D-LC-EVIDENCE — platform default with per-seller cancellation-policy override (Stage B)
+
+- Verified: 28 November 2026, by AI (Qoder) for Zeyada, backing the D-LC decision (default late-cancellation policy with per-seller override).
+- Source (searched 2026-11-28): [Airbnb Help Center — Cancellation policies for your home](https://www.airbnb.com/help/article/475). The Help Center documents that Airbnb defines a menu of cancellation policies (Flexible, Moderate, Limited, …) and each host chooses the policy that applies to their own listing — i.e., a platform-defined default set with per-listing override. Third-party summaries confirm the same structure ([Beyond Pricing](https://beyondpricing.com/blog/blog-airbnb-cancellation-policy-for-hosts), 6 November 2026).
+
+Facts:
+
+1. The borrowed pattern is **platform default + per-seller override**, not Airbnb's specific terms: Airbnb's policies govern guest (buyer) cancellations, while JustFishd's D-LC governs seller cancellations. The structure — platform defines sane bounds and a default, each seller picks their own values — is the proven part.
+2. JustFishd's D-LC application (decided 28 November 2026, Zeyada): default free cancellation until 24 hours before the pickup window starts, then A$10 per order; per-seller override of cutoff (0–72 h) and penalty (A$0–A$50) for future orders only; founder-reviewable. Recorded in ROADMAP §2.11 and the TECH-DESIGN decision register.
+
 ## V-PHOTO — listing photo limits (Stage B)
 
 - Decided: 18 November 2026 (delegated by Zeyada to AI; values in D-07 / ROADMAP §2.11).
