@@ -54,6 +54,33 @@ Facts:
 4. **Consequence for the Golden List workbook filter:** drop N1/N2 from the FishNet "Match ANY" symbol filter; N11 is current and correct; L1/L2/L3 line symbols are unaffected (net-fishery cancellations only). A fisher selling pilot fish today cannot hold N1/N2 — any such listing would be a stale record.
 5. Note: `fishnet.fisheries.qld.gov.au/public/symbols` renders its list via JavaScript (no static content to cite); the Business Queensland page above is the citable static source for the symbol list.
 
+## V-FISHER requirements — fisher licences and Safe Food accreditation (Stage B)
+
+- Verified: 28 November 2026, by AI (Qoder) for Zeyada, closing the V-FISHER prerequisite: what a pilot seller must hold to sell their catch.
+- Sources (fetched 2026-11-28): [Safe Food QLD — Seafood food safety scheme](https://www.safefood.qld.gov.au/food-business/want-sell-supply/seafood-scheme/) (page dateModified 2026-11-05), [Safe Food QLD — Commercial Fishing Vessel (Producer)](https://www.safefood.qld.gov.au/food-business/want-sell-supply/seafood-scheme/seafood-commercial-fishing-boat-producer/) (dateModified 2026-07-22), [Safe Food QLD — Wild Animal Harvester (Seafood)](https://www.safefood.qld.gov.au/food-business/want-sell-supply/seafood-scheme/wild-animal-harvester-seafood/) (dateModified 2026-06-26).
+
+Facts:
+
+1. **Fisheries licences.** Both Safe Food accreditation pages require, with the application: "A Primary Commercial Fishing Licence with the relevant fisheries symbols, and a Commercial Fisher Licence for the person in charge of fishing activities from Fisheries Queensland."
+2. **Accreditation is triggered by commercial fishing itself.** The scheme page lists "commercial fishing" under "You need accreditation for these activities if you plan to supply or sell seafood".
+3. **Which accreditation depends on onboard processing.** "If you catch seafood and carry out activities such as gutting, gilling, filleting and/or cooking onboard a commercial fishing vessel, you must have accreditation" (Commercial Fishing Vessel (Producer) page). "If you catch, collect, harvest or pick live seafood or whole, green seafood, and do not process it onboard your vessel, you must have accreditation" (Wild Animal Harvester page).
+4. **The retail-only exemption does not cover fishers.** The scheme page exempts "selling seafood at retail only, if you do not also supply or distribute seafood in other ways" — that covers pure retailers, not the fisher producing the catch; both accreditation pages state "You must have Safe Food accreditation for commercial fishing activities in Queensland, even if you are export registered, and you only export product overseas."
+5. **Consequence for JustFishd:** every pilot seller must hold (a) a PCFL with relevant fishery symbols, (b) a commercial fisher licence (or be the person in charge under one), and (c) an active Safe Food seafood accreditation — Wild Animal Harvester if they sell whole/green seafood, Commercial Fishing Vessel (Producer) if they gut/gill/fillet/cook onboard. Tamer's Golden List workbook pairing (fishing authority × active SFPQ accreditation) is the correct eligibility check.
+6. Data source for the workbook: the [Safe Food public accreditation register](https://hub.safefood.qld.gov.au/registry/) lists accreditation holders. Safe Food's phone line (1800 300 815) is the channel if the founders want written confirmation of the retail-only exemption scope.
+
+## V-DOCKET — wholesale sales dockets do not apply to pilot consumer sales (Stage B)
+
+- Verified: 28 November 2026, by AI (Qoder) for Zeyada, closing the V-DOCKET prerequisite: current sales-docket rules for the pilot transaction type (fisher sells direct to an end consumer).
+- Sources (fetched 2026-11-28): [Business Queensland — Wholesale sales dockets](https://www.business.qld.gov.au/industries/farms-fishing-forestry/fisheries/commercial/report/notices/sales-dockets) (page states "Last reviewed: 1 Aug 2025; Last updated: 1 Aug 2025") and the [Fisheries (General) Regulation 2019](https://www.legislation.qld.gov.au/view/whole/html/inforce/2026-09-25/sl-2019-0179), chapter 5 part 4 (ss 109–114), in-force version dated 25 September 2026.
+
+Facts:
+
+1. **The docket part applies only to reseller buyers.** Section 109 (Application of part): "This part applies if— (a) fisheries resources are sold by a person (the seller) to another person (the buyer); and (b) the buyer— (i) is a person engaged in the business of selling fisheries resources by wholesale or retail; and (ii) intends to resell any of the fisheries resources for trade or commerce."
+2. **Where it applies** (ss 110–114, mirrored on the Business Queensland page): the seller must give the buyer a signed docket containing the sale particulars — buyer name plus the buyer's Safe Food 9-digit accreditation number (or buyer address if unaccredited); seller name; for a first sale by a fisher, the commercial fisher licence number and the PCFL number under which the fish were taken; sale date (or the date the fish leave the seller's possession if different); the form sold (live/whole/fillets); per-species quantity in kilograms. The seller keeps a copy for 5 years after ceasing to possess the fish; the buyer keeps the docket available for inspection while possessing the fish and for 5 years after.
+3. **Consequence for the pilot:** pilot buyers are end consumers who eat the fish — they are not "engaged in the business of selling fisheries resources" and do not "intend to resell … for trade or commerce" — so **no sales docket is required for pilot orders**. The requirement would engage only if JustFishd later serves buyers who resell (restaurants, fishmongers).
+4. **Corollary for D-DOCKET:** the planned seller-only CSV export is optional for the pilot; its value is letting a seller self-generate a docket for their own wholesale sales made outside the platform.
+5. **Related guardrail confirmed** (Sch 1, "Selling Queensland fisheries resources before second point of sale"): selling QLD-caught fish before the second point of sale is a prescribed act that only the authority holder (or a person acting under the authority, who must give the buyer the authority number) may do. Pilot sellers sell their own catch under their own authority, which is consistent with this; reselling fish bought from someone else would be a different, out-of-scope model.
+
 ## V-PHOTO — listing photo limits (Stage B)
 
 - Decided: 18 November 2026 (delegated by Zeyada to AI; values in D-07 / ROADMAP §2.11).
