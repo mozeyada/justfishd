@@ -41,6 +41,19 @@ Facts:
 
 Fact: in the official `postgres:18` image, `/var/lib/postgresql/data` is now a symbolic link and the declared VOLUME moved to `/var/lib/postgresql`. Mounts must target `/var/lib/postgresql`, otherwise data is not persisted. Our `docker-compose.yml` mounts the named volume there. Railway manages its own Postgres, so this only affects local development and CI (CI uses an ephemeral container without a volume).
 
+## V-FISHER addendum — commercial fishery symbols, N1/N2 cancelled (Stage B)
+
+- Verified: 28 November 2026, by AI (Qoder) for Zeyada, answering the open question in Tamer's Golden List workbook ("N1/N2 not shown in the current FishNet symbol list").
+- Source (fetched 2026-11-28): [Business Queensland — Operating a net fishery](https://www.business.qld.gov.au/industries/farms-fishing-forestry/fisheries/commercial/profile/net/operate) (page states "Last reviewed: 28 Jul 2025; Last updated: 29 Jul 2025"). Secondary: [DPI policy register — Allocation of N15 net fishery symbols (no. 15)](https://www.dpi.qld.gov.au/_shared-content/policy-register/policy-register-pdf?getdoc=6647&name=allocation-n15-fishery-symbol-policy.pdf).
+
+Facts:
+
+1. **N1 and N2 are cancelled.** "N1, N2, N4 and S symbols are no longer valid from 1 January 2024" (Business Queensland, under "Cancelled symbols"). That is why they are absent from the current FishNet symbol list — Tamer's workbook flag was correct.
+2. **N15 replaced them in management region 5.** "The N15 is the replacement fishery symbol that authorises commercial net fishing in management region 5, impacted by the retirement of N1, N2…" (DPI policy register, 21 December 2023).
+3. **Current net fishery symbols (same page):** East coast — N10 (tunnel nets), N11 (small-mesh nets), N15 (large-mesh nets, management region 5), NX (limited-life large-mesh, regions 2–4); Ocean beach — K1–K8; Gulf of Carpentaria — N3 (no. 1, large-mesh inshore), N11 (small-mesh), N12 and N13 (offshore large-mesh).
+4. **Consequence for the Golden List workbook filter:** drop N1/N2 from the FishNet "Match ANY" symbol filter; N11 is current and correct; L1/L2/L3 line symbols are unaffected (net-fishery cancellations only). A fisher selling pilot fish today cannot hold N1/N2 — any such listing would be a stale record.
+5. Note: `fishnet.fisheries.qld.gov.au/public/symbols` renders its list via JavaScript (no static content to cite); the Business Queensland page above is the citable static source for the symbol list.
+
 ## V-PHOTO — listing photo limits (Stage B)
 
 - Decided: 18 November 2026 (delegated by Zeyada to AI; values in D-07 / ROADMAP §2.11).
