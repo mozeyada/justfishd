@@ -24,6 +24,7 @@ import { HealthRepository } from './repositories/health-repository.js';
 import { healthRoutes } from './routes/health.js';
 import { HealthService } from './services/health-service.js';
 import { parseFounderAllowlist, RoleResolver } from './services/role-resolver.js';
+import type { SellerMembershipRepositoryPort } from './services/role-resolver.js';
 
 export type AppInstance = FastifyInstance<
   Server,
@@ -56,6 +57,7 @@ const PUBLIC_PATHS = ['/healthz', '/readyz'] as const;
 
 export interface BuildAppOptions {
   identityProvider?: IdentityProviderPort;
+  sellerMembership?: SellerMembershipRepositoryPort;
 }
 
 function createIdentityProvider(env: Env): IdentityProviderPort {
@@ -131,7 +133,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   app.decorate(
     'roleResolver',
     new RoleResolver(
-      new FakeSellerMembershipRepository(),
+      options.sellerMembership ?? new FakeSellerMembershipRepository(),
       parseFounderAllowlist(env.FOUNDER_ALLOWLIST),
     ),
   );
