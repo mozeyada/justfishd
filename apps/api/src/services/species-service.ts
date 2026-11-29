@@ -26,6 +26,7 @@ export interface SpeciesRepositoryPort {
     active: boolean;
     handlingNote: string | null;
     cookingTip: string | null;
+    symbol: string | null;
   }): Promise<{ status: 'created'; row: SpeciesRow } | { status: 'name_exists' }>;
   update(
     id: string,
@@ -34,6 +35,7 @@ export interface SpeciesRepositoryPort {
       active: boolean;
       handlingNote: string | null;
       cookingTip: string | null;
+      symbol: string | null;
     },
   ): Promise<
     { status: 'updated'; row: SpeciesRow } | { status: 'name_exists' } | { status: 'not_found' }
@@ -68,7 +70,7 @@ function toSummary(row: SpeciesRow): {
 }
 
 function toAdmin(row: SpeciesRow): SpeciesAdmin {
-  return { ...toSummary(row), active: row.active };
+  return { ...toSummary(row), active: row.active, symbol: row.symbol };
 }
 
 export class SpeciesService implements SpeciesServicePort {
@@ -100,6 +102,7 @@ export class SpeciesService implements SpeciesServicePort {
       active: body.active,
       handlingNote: body.handlingNote,
       cookingTip: body.cookingTip,
+      symbol: body.symbol,
     };
 
     if (speciesId === undefined) {
@@ -145,6 +148,7 @@ export class SpeciesService implements SpeciesServicePort {
         active: current.active,
         handlingNote: current.handlingNote,
         cookingTip: current.cookingTip,
+        symbol: current.symbol,
       },
       input,
       requestId,

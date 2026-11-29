@@ -24,6 +24,7 @@ function speciesRow(overrides: Partial<SpeciesRow> = {}): SpeciesRow {
     id: SPECIES_ID,
     name: 'Snapper',
     active: true,
+    symbol: null,
     handlingNote: null,
     cookingTip: null,
     createdAt: new Date('2026-11-20T00:00:00.000Z'),
@@ -51,11 +52,12 @@ function memoryRepo(rows: SpeciesRow[] = []): MemorySpeciesRepo {
     getById(id) {
       return Promise.resolve(this.rows.find((row) => row.id === id));
     },
-    create({ name, active, handlingNote, cookingTip }) {
+    create({ name, active, handlingNote, cookingTip, symbol }) {
       const row: SpeciesRow = {
         id: `22222222-2222-4222-8222-${String(this.rows.length).padStart(12, '0')}`,
         name,
         active,
+        symbol,
         handlingNote,
         cookingTip,
         createdAt: new Date(),
@@ -122,7 +124,7 @@ describe('SpeciesService adminUpsert', () => {
     const result = await service(repo, audit).adminUpsert(
       founder,
       undefined,
-      { name: 'Snapper', active: true, handlingNote: null, cookingTip: 'Best grilled' },
+      { name: 'Snapper', active: true, handlingNote: null, cookingTip: 'Best grilled', symbol: null },
       'req-1',
       '127.0.0.1',
       '/v1/admin/species',
@@ -148,7 +150,7 @@ describe('SpeciesService adminUpsert', () => {
       service(repo, audit).adminUpsert(
         founder,
         undefined,
-        { name: 'Snapper', active: true, handlingNote: null, cookingTip: null },
+        { name: 'Snapper', active: true, handlingNote: null, cookingTip: null, symbol: null },
         'req-2',
         '127.0.0.1',
         '/t',
@@ -170,7 +172,7 @@ describe('SpeciesService adminUpsert', () => {
       service(repo, audit).adminUpsert(
         founder,
         undefined,
-        { name: 'Snapper', active: true, handlingNote: null, cookingTip: null },
+        { name: 'Snapper', active: true, handlingNote: null, cookingTip: null, symbol: null },
         'req-3',
         '127.0.0.1',
         '/t',
@@ -188,7 +190,7 @@ describe('SpeciesService adminUpsert', () => {
     const result = await service(repo, audit).adminUpsert(
       founder,
       SPECIES_ID,
-      { name: 'Snapper', active: false, handlingNote: 'Keep chilled', cookingTip: null },
+      { name: 'Snapper', active: false, handlingNote: 'Keep chilled', cookingTip: null, symbol: null },
       'req-4',
       '127.0.0.1',
       '/v1/admin/species/:speciesId',
@@ -199,8 +201,8 @@ describe('SpeciesService adminUpsert', () => {
       action: 'species_updated',
       entityType: 'species',
       entityId: SPECIES_ID,
-      before: { name: 'Snapper', active: true, handlingNote: 'Keep chilled', cookingTip: null },
-      after: { name: 'Snapper', active: false, handlingNote: 'Keep chilled', cookingTip: null },
+      before: { name: 'Snapper', active: true, handlingNote: 'Keep chilled', cookingTip: null, symbol: null },
+      after: { name: 'Snapper', active: false, handlingNote: 'Keep chilled', cookingTip: null, symbol: null },
     });
   });
 
@@ -212,7 +214,7 @@ describe('SpeciesService adminUpsert', () => {
       service(repo, audit).adminUpsert(
         founder,
         SPECIES_ID,
-        { name: 'Snapper', active: true, handlingNote: null, cookingTip: null },
+        { name: 'Snapper', active: true, handlingNote: null, cookingTip: null, symbol: null },
         'req-5',
         '127.0.0.1',
         '/t',
@@ -233,7 +235,7 @@ describe('SpeciesService adminUpsert', () => {
       service(repo).adminUpsert(
         founder,
         SPECIES_ID,
-        { name: 'Coral Trout', active: true, handlingNote: null, cookingTip: null },
+        { name: 'Coral Trout', active: true, handlingNote: null, cookingTip: null, symbol: null },
         'req-6',
         '127.0.0.1',
         '/t',
@@ -253,7 +255,7 @@ describe('SpeciesService adminUpsert', () => {
       service(repo, failingAudit).adminUpsert(
         founder,
         undefined,
-        { name: 'Snapper', active: true, handlingNote: null, cookingTip: null },
+        { name: 'Snapper', active: true, handlingNote: null, cookingTip: null, symbol: null },
         'req-7',
         '127.0.0.1',
         '/t',

@@ -63,6 +63,7 @@ describe('sellerEligibilityResponseSchema', () => {
       'document_expired',
       'species_not_permitted',
       'pickup_point_not_approved',
+      'pickup_point_not_linked',
     ]);
   });
 });

@@ -42,6 +42,7 @@ describeWithDb('SpeciesRepository (real Postgres)', () => {
       active: true,
       handlingNote: null,
       cookingTip: null,
+        symbol: null,
     });
     expect(created.status).toBe('created');
     await repo.create({
@@ -49,12 +50,14 @@ describeWithDb('SpeciesRepository (real Postgres)', () => {
       active: true,
       handlingNote: null,
       cookingTip: null,
+        symbol: null,
     });
     await repo.create({
       name: `Middle ${randomUUID()}`,
       active: false,
       handlingNote: null,
       cookingTip: null,
+        symbol: null,
     });
 
     const active = await repo.listActive();
@@ -70,13 +73,14 @@ describeWithDb('SpeciesRepository (real Postgres)', () => {
 
   it('maps unique-name violations to name_exists on create', async () => {
     const name = `Dup ${randomUUID()}`;
-    await repo.create({ name, active: true, handlingNote: null, cookingTip: null });
+    await repo.create({ name, active: true, handlingNote: null, cookingTip: null, symbol: null });
 
     const duplicate = await repo.create({
       name,
       active: false,
       handlingNote: null,
       cookingTip: null,
+        symbol: null,
     });
     expect(duplicate.status).toBe('name_exists');
     expect(await repo.listAll()).toHaveLength(1);
@@ -88,6 +92,7 @@ describeWithDb('SpeciesRepository (real Postgres)', () => {
       active: true,
       handlingNote: null,
       cookingTip: null,
+        symbol: null,
     });
     if (created.status !== 'created') {
       throw new Error('expected created row');
@@ -98,6 +103,7 @@ describeWithDb('SpeciesRepository (real Postgres)', () => {
       active: false,
       handlingNote: 'Keep chilled',
       cookingTip: null,
+        symbol: null,
     });
     expect(updated.status).toBe('updated');
     if (updated.status === 'updated') {
@@ -110,6 +116,7 @@ describeWithDb('SpeciesRepository (real Postgres)', () => {
       active: true,
       handlingNote: null,
       cookingTip: null,
+        symbol: null,
     });
     expect(missing.status).toBe('not_found');
   });
@@ -120,12 +127,14 @@ describeWithDb('SpeciesRepository (real Postgres)', () => {
       active: true,
       handlingNote: null,
       cookingTip: null,
+        symbol: null,
     });
     const second = await repo.create({
       name: `Rename B ${randomUUID()}`,
       active: true,
       handlingNote: null,
       cookingTip: null,
+        symbol: null,
     });
     if (first.status !== 'created' || second.status !== 'created') {
       throw new Error('expected created rows');
@@ -136,6 +145,7 @@ describeWithDb('SpeciesRepository (real Postgres)', () => {
       active: true,
       handlingNote: null,
       cookingTip: null,
+        symbol: null,
     });
     expect(result.status).toBe('name_exists');
   });
@@ -147,6 +157,7 @@ describeWithDb('SpeciesRepository (real Postgres)', () => {
         active: true,
         handlingNote: null,
         cookingTip: null,
+        symbol: null,
       }),
     ).rejects.toSatisfy((error: unknown) => {
       const cause = error instanceof Error ? error.cause : undefined;
@@ -159,6 +170,7 @@ describeWithDb('SpeciesRepository (real Postgres)', () => {
         active: true,
         handlingNote: 'y'.repeat(281),
         cookingTip: null,
+        symbol: null,
       }),
     ).rejects.toSatisfy((error: unknown) => {
       const cause = error instanceof Error ? error.cause : undefined;

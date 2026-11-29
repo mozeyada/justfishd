@@ -41,6 +41,7 @@ export class SpeciesRepository {
     active: boolean;
     handlingNote: string | null;
     cookingTip: string | null;
+    symbol: string | null;
   }): Promise<SpeciesCreateResult> {
     try {
       const rows = await this.db.insert(species).values(input).returning();
@@ -64,6 +65,7 @@ export class SpeciesRepository {
       active: boolean;
       handlingNote: string | null;
       cookingTip: string | null;
+      symbol: string | null;
     },
   ): Promise<SpeciesUpdateResult> {
     try {

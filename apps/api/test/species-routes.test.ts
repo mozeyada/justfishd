@@ -34,6 +34,7 @@ function speciesRow(overrides: Partial<SpeciesRow> = {}): SpeciesRow {
     id: SPECIES_ID,
     name: 'Snapper',
     active: true,
+    symbol: null,
     handlingNote: null,
     cookingTip: null,
     createdAt: new Date('2026-11-20T00:00:00.000Z'),
@@ -61,11 +62,12 @@ function memoryRepo(rows: SpeciesRow[] = []): MemorySpeciesRepo {
     getById(id) {
       return Promise.resolve(this.rows.find((row) => row.id === id));
     },
-    create({ name, active, handlingNote, cookingTip }) {
+    create({ name, active, handlingNote, cookingTip, symbol }) {
       const row: SpeciesRow = {
         id: `22222222-2222-4222-8222-${String(this.rows.length).padStart(12, '0')}`,
         name,
         active,
+        symbol,
         handlingNote,
         cookingTip,
         createdAt: new Date(),

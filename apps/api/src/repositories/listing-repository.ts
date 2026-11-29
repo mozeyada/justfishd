@@ -1,4 +1,4 @@
-import type { ListingStatus } from '@justfishd/domain';
+import type { ListingStatus, PickupPointStatus, SellerStatus } from '@justfishd/domain';
 import { and, desc, eq, gt, or, sql } from 'drizzle-orm';
 
 import type { Db } from '../db/client.js';
@@ -46,6 +46,14 @@ export interface PublicListingDetailRow {
   bio: string | null;
   handlingNote: string | null;
   cookingTip: string | null;
+}
+
+export interface ListingPublishContext {
+  sellerStatus: SellerStatus;
+  vesselSymbols: string[];
+  speciesSymbol: string | null;
+  pickupPointStatus: PickupPointStatus;
+  pickupPointLinked: boolean;
 }
 
 export class ListingRepository {
@@ -119,6 +127,31 @@ export class ListingRepository {
       .innerJoin(species, eq(species.id, input.speciesId))
       .innerJoin(pickupPoints, eq(pickupPoints.id, input.pickupPointId))
       .where(eq(sellerAccounts.id, input.sellerAccountId))
+      .limit(1);
+    return rows[0];
+  }
+
+  // TB.5 publish context: ownership-pinned by the listing's own seller id, so
+  // a foreign listing never yields context. Linkage means the seller proposed
+  // the point or holds a confirmed link to it.
+  async getPublishContext(
+    listingId: string,
+    sellerAccountId: string,
+  ): Promise<ListingPublishContext | undefined> {
+    const rows = await this.db
+      .select({
+        sellerStatus: sellerAccounts.status,
+        vesselSymbols: vessels.permittedSymbols,
+        speciesSymbol: species.symbol,
+        pickupPointStatus: pickupPoints.status,
+        pickupPointLinked: sql<boolean>`${pickupPoints.proposedBySellerAccountId} = ${sellerAccountId} OR EXISTS (SELECT 1 FROM ${sellerPickupPoints} WHERE ${sellerPickupPoints.pickupPointId} = ${pickupPoints.id} AND ${sellerPickupPoints.sellerAccountId} = ${sellerAccountId})`,
+      })
+      .from(listings)
+      .innerJoin(sellerAccounts, eq(sellerAccounts.id, listings.sellerAccountId))
+      .innerJoin(vessels, eq(vessels.id, listings.vesselId))
+      .innerJoin(species, eq(species.id, listings.speciesId))
+      .innerJoin(pickupPoints, eq(pickupPoints.id, listings.pickupPointId))
+      .where(and(eq(listings.id, listingId), eq(listings.sellerAccountId, sellerAccountId)))
       .limit(1);
     return rows[0];
   }

@@ -21,6 +21,7 @@ function input(overrides: Partial<PublishEligibilityInput> = {}): PublishEligibi
     vesselSymbols: ['L1'],
     speciesSymbol: 'L1',
     pickupPointStatus: 'approved',
+    pickupPointLinked: true,
     now: NOW,
     ...overrides,
   };
@@ -103,6 +104,11 @@ describe('evaluatePublishEligibility', () => {
     expect(inactive.blockers).toContainEqual({ code: 'pickup_point_not_approved' });
   });
 
+  it('blocks a pickup point that is not linked to the seller', () => {
+    const result = evaluatePublishEligibility(input({ pickupPointLinked: false }));
+    expect(result.blockers).toContainEqual({ code: 'pickup_point_not_linked' });
+  });
+
   it('collects every blocker in one result', () => {
     const result = evaluatePublishEligibility(
       input({
@@ -110,6 +116,7 @@ describe('evaluatePublishEligibility', () => {
         documents: [],
         speciesSymbol: null,
         pickupPointStatus: 'proposed',
+        pickupPointLinked: false,
       }),
     );
     expect(result.allowed).toBe(false);
@@ -119,6 +126,7 @@ describe('evaluatePublishEligibility', () => {
       { code: 'document_missing', kind: 'fisher_licence' },
       { code: 'document_missing', kind: 'safe_food_accreditation' },
       { code: 'species_not_permitted' },
+      { code: 'pickup_point_not_linked' },
       { code: 'pickup_point_not_approved' },
     ]);
   });

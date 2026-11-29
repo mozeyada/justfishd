@@ -9,6 +9,7 @@ export const PUBLISH_BLOCKER_CODE_VALUES = [
   'document_expired',
   'species_not_permitted',
   'pickup_point_not_approved',
+  'pickup_point_not_linked',
 ] as const;
 
 export const publishBlockerCodeSchema = z.enum(PUBLISH_BLOCKER_CODE_VALUES);

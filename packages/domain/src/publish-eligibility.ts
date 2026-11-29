@@ -26,6 +26,7 @@ export const PUBLISH_BLOCKER_CODES = [
   'document_expired',
   'species_not_permitted',
   'pickup_point_not_approved',
+  'pickup_point_not_linked',
 ] as const;
 export type PublishBlockerCode = (typeof PUBLISH_BLOCKER_CODES)[number];
 
@@ -43,6 +44,7 @@ export interface PublishEligibilityInput {
   readonly vesselSymbols: readonly string[];
   readonly speciesSymbol: string | null;
   readonly pickupPointStatus: PickupPointStatus;
+  readonly pickupPointLinked: boolean;
   readonly now: Date;
 }
 
@@ -76,6 +78,10 @@ export function evaluatePublishEligibility(
     input.speciesSymbol !== null && input.vesselSymbols.includes(input.speciesSymbol);
   if (!speciesPermitted) {
     blockers.push({ code: 'species_not_permitted' });
+  }
+
+  if (!input.pickupPointLinked) {
+    blockers.push({ code: 'pickup_point_not_linked' });
   }
 
   if (input.pickupPointStatus !== 'approved') {
