@@ -7,11 +7,15 @@ import { buildApp } from '../src/app.js';
 import type { Env } from '../src/env.js';
 import type {
   ListingDisplayContext,
+  ListingPublishContext,
   ListingRow,
   PublicListingDetailRow,
 } from '../src/repositories/listing-repository.js';
 import { ListingService } from '../src/services/listing-service.js';
-import type { ListingRepositoryPort } from '../src/services/listing-service.js';
+import type {
+  ListingRepositoryPort,
+  SellerDocumentRepositoryPort,
+} from '../src/services/listing-service.js';
 
 const env: Env = {
   DATABASE_URL: 'postgres://justfishd_app:justfishd_app@localhost:5432/justfishd',
@@ -101,12 +105,20 @@ function listingRow(overrides: Partial<ListingRow> = {}): ListingRow {
 interface MemoryListingRepo extends ListingRepositoryPort {
   listings: ListingRow[];
   details: Map<string, Omit<PublicListingDetailRow, 'listing'>>;
+  publishContext: ListingPublishContext | undefined;
 }
 
 function memoryRepo(listings: ListingRow[] = []): MemoryListingRepo {
   return {
     listings,
     details: new Map(),
+    publishContext: {
+      sellerStatus: 'approved',
+      vesselSymbols: ['L1'],
+      speciesSymbol: 'L1',
+      pickupPointStatus: 'approved',
+      pickupPointLinked: true,
+    },
     vesselBelongsToSeller(vesselId, sellerAccountId) {
       return Promise.resolve(vesselId === VESSEL_ID && sellerAccountId === SELLER_ID);
     },
@@ -178,6 +190,12 @@ function memoryRepo(listings: ListingRow[] = []): MemoryListingRepo {
       return Promise.resolve(
         this.listings.find((row) => row.id === id && row.sellerAccountId === sellerAccountId),
       );
+    },
+    getPublishContext(id, sellerAccountId) {
+      const owned = this.listings.some(
+        (row) => row.id === id && row.sellerAccountId === sellerAccountId,
+      );
+      return Promise.resolve(owned ? this.publishContext : undefined);
     },
     getPublishedDetail(id) {
       const row = this.listings.find(
@@ -258,10 +276,18 @@ async function buildListingsApp(repo: MemoryListingRepo): Promise<{
   audit: FakeAuditWriter;
 }> {
   const audit = new FakeAuditWriter();
+  const documents: SellerDocumentRepositoryPort = {
+    listBySeller: () =>
+      Promise.resolve([
+        { kind: 'fishing_authority', validUntil: new Date('2027-06-01T00:00:00.000Z') },
+        { kind: 'fisher_licence', validUntil: new Date('2027-06-01T00:00:00.000Z') },
+        { kind: 'safe_food_accreditation', validUntil: new Date('2027-06-01T00:00:00.000Z') },
+      ]),
+  };
   const app = await buildApp(env, {
     sellerMembership: samMembership,
     auditWriter: audit,
-    listingService: new ListingService(repo, audit, samMembership),
+    listingService: new ListingService(repo, audit, samMembership, documents),
   });
   return { app, audit };
 }

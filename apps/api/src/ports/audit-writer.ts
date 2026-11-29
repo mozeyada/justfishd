@@ -11,6 +11,7 @@ export type AuditAction =
   | 'pickup_point_deactivated'
   | 'pickup_point_linked'
   | 'listing_published'
+  | 'listing_publish_blocked'
   | 'listing_closed'
   | 'listing_cancelled'
   | 'species_created'

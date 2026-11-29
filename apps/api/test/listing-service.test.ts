@@ -14,7 +14,9 @@ import {
   type ListingActor,
   type ListingRepositoryPort,
   type SellerAccountResolverPort,
+  type SellerDocumentRepositoryPort,
 } from '../src/services/listing-service.js';
+import type { ListingPublishContext } from '../src/repositories/listing-repository.js';
 
 const seller: ListingActor = {
   userId: 'fake_user_sam',
@@ -33,6 +35,27 @@ const samMembership: SellerAccountResolverPort = {
   getSellerAccountIdByUser: (userId) =>
     Promise.resolve(userId === 'fake_user_sam' ? SELLER_ID : undefined),
 };
+
+function validPublishContext(): ListingPublishContext {
+  return {
+    sellerStatus: 'approved',
+    vesselSymbols: ['L1'],
+    speciesSymbol: 'L1',
+    pickupPointStatus: 'approved',
+    pickupPointLinked: true,
+  };
+}
+
+function currentDocuments(): SellerDocumentRepositoryPort {
+  return {
+    listBySeller: () =>
+      Promise.resolve([
+        { kind: 'fishing_authority', validUntil: new Date('2027-06-01T00:00:00.000Z') },
+        { kind: 'fisher_licence', validUntil: new Date('2027-06-01T00:00:00.000Z') },
+        { kind: 'safe_food_accreditation', validUntil: new Date('2027-06-01T00:00:00.000Z') },
+      ]),
+  };
+}
 
 function body(overrides: Partial<ListingBody> = {}): ListingBody {
   return {
@@ -100,6 +123,7 @@ function listingRow(overrides: Partial<ListingRow> = {}): ListingRow {
 interface MemoryListingRepo extends ListingRepositoryPort {
   listings: ListingRow[];
   details: Map<string, Omit<PublicListingDetailRow, 'listing'>>;
+  publishContext: ListingPublishContext | undefined;
 }
 
 function isBefore(row: ListingRow, after: { createdAt: Date; id: string }): boolean {
@@ -113,6 +137,7 @@ function memoryRepo(listings: ListingRow[] = []): MemoryListingRepo {
   return {
     listings,
     details: new Map(),
+    publishContext: validPublishContext(),
     vesselBelongsToSeller(vesselId, sellerAccountId) {
       return Promise.resolve(vesselId === VESSEL_ID && sellerAccountId === SELLER_ID);
     },
@@ -199,6 +224,12 @@ function memoryRepo(listings: ListingRow[] = []): MemoryListingRepo {
         this.listings.find((row) => row.id === id && row.sellerAccountId === sellerAccountId),
       );
     },
+    getPublishContext(id, sellerAccountId) {
+      const owned = this.listings.some(
+        (row) => row.id === id && row.sellerAccountId === sellerAccountId,
+      );
+      return Promise.resolve(owned ? this.publishContext : undefined);
+    },
     getPublishedDetail(id) {
       const row = this.listings.find(
         (candidate) => candidate.id === id && candidate.status === 'published',
@@ -276,8 +307,9 @@ function memoryRepo(listings: ListingRow[] = []): MemoryListingRepo {
 function service(
   repo: MemoryListingRepo,
   audit: AuditWriterPort = new FakeAuditWriter(),
+  documents: SellerDocumentRepositoryPort = currentDocuments(),
 ): ListingService {
-  return new ListingService(repo, audit, samMembership);
+  return new ListingService(repo, audit, samMembership, documents);
 }
 
 function expectAppError(promise: Promise<unknown>, code: string): Promise<void> {
@@ -511,6 +543,170 @@ describe('ListingService transitions', () => {
       service(repo, failingAudit).publish(seller, LISTING_ID, 'req-7', '127.0.0.1', '/t'),
     ).rejects.toThrow('audit store down');
 
+    expect(repo.listings[0]?.status).toBe('draft');
+  });
+});
+
+describe('ListingService publish eligibility (TB.5)', () => {
+  const publishTarget = '/v1/seller/listings/:listingId/publish';
+
+  async function expectBlocked(
+    repo: MemoryListingRepo,
+    audit: FakeAuditWriter,
+    expectedDetails: Array<{ code: string; kind: string | null }>,
+  ): Promise<void> {
+    const promise = service(repo, audit).publish(
+      seller,
+      LISTING_ID,
+      'req-b',
+      '127.0.0.1',
+      publishTarget,
+    );
+    await expect(promise).rejects.toSatisfy((error: unknown) => {
+      return (
+        error instanceof AppError &&
+        error.code === 'PUBLISH_BLOCKED' &&
+        JSON.stringify(error.details) === JSON.stringify(expectedDetails)
+      );
+    });
+    expect(repo.listings[0]?.status).toBe('draft');
+    expect(audit.entries).toHaveLength(1);
+    expect(audit.entries[0]).toMatchObject({
+      action: 'listing_publish_blocked',
+      entityType: 'listing',
+      entityId: LISTING_ID,
+      before: { status: 'draft' },
+      after: null,
+    });
+  }
+
+  it('publishes a draft when every gate passes', async () => {
+    const repo = memoryRepo([listingRow()]);
+    const audit = new FakeAuditWriter();
+
+    const result = await service(repo, audit).publish(
+      seller,
+      LISTING_ID,
+      'req-a',
+      '127.0.0.1',
+      publishTarget,
+    );
+
+    expect(result.status).toBe('published');
+    expect(audit.entries).toHaveLength(1);
+    expect(audit.entries[0]).toMatchObject({ action: 'listing_published' });
+  });
+
+  it('blocks an unapproved seller and audits the refusal', async () => {
+    const repo = memoryRepo([listingRow()]);
+    repo.publishContext = { ...validPublishContext(), sellerStatus: 'pending' };
+    await expectBlocked(repo, new FakeAuditWriter(), [{ code: 'seller_not_approved', kind: null }]);
+  });
+
+  it('blocks a missing required document with its kind', async () => {
+    const repo = memoryRepo([listingRow()]);
+    const audit = new FakeAuditWriter();
+    const documents: SellerDocumentRepositoryPort = {
+      listBySeller: () =>
+        Promise.resolve([
+          { kind: 'fishing_authority', validUntil: new Date('2027-06-01T00:00:00.000Z') },
+        ]),
+    };
+    const s = service(repo, audit, documents);
+
+    await expect(
+      s.publish(seller, LISTING_ID, 'req-b', '127.0.0.1', publishTarget),
+    ).rejects.toSatisfy((error: unknown) => {
+      return (
+        error instanceof AppError &&
+        error.code === 'PUBLISH_BLOCKED' &&
+        JSON.stringify(error.details) ===
+          JSON.stringify([
+            { code: 'document_missing', kind: 'fisher_licence' },
+            { code: 'document_missing', kind: 'safe_food_accreditation' },
+          ])
+      );
+    });
+    expect(repo.listings[0]?.status).toBe('draft');
+    expect(audit.entries[0]).toMatchObject({ action: 'listing_publish_blocked', after: null });
+  });
+
+  it('blocks an expired document as document_expired', async () => {
+    const repo = memoryRepo([listingRow()]);
+    const audit = new FakeAuditWriter();
+    const documents: SellerDocumentRepositoryPort = {
+      listBySeller: () =>
+        Promise.resolve([
+          { kind: 'fishing_authority', validUntil: new Date('2026-11-01T00:00:00.000Z') },
+          { kind: 'fisher_licence', validUntil: new Date('2027-06-01T00:00:00.000Z') },
+          { kind: 'safe_food_accreditation', validUntil: new Date('2027-06-01T00:00:00.000Z') },
+        ]),
+    };
+
+    await expect(
+      service(repo, audit, documents).publish(
+        seller,
+        LISTING_ID,
+        'req-b',
+        '127.0.0.1',
+        publishTarget,
+      ),
+    ).rejects.toSatisfy((error: unknown) => {
+      return (
+        error instanceof AppError &&
+        error.code === 'PUBLISH_BLOCKED' &&
+        JSON.stringify(error.details) ===
+          JSON.stringify([{ code: 'document_expired', kind: 'fishing_authority' }])
+      );
+    });
+  });
+
+  it('blocks a species whose symbol is not on the vessel', async () => {
+    const repo = memoryRepo([listingRow()]);
+    repo.publishContext = { ...validPublishContext(), speciesSymbol: 'N11' };
+    await expectBlocked(repo, new FakeAuditWriter(), [
+      { code: 'species_not_permitted', kind: null },
+    ]);
+  });
+
+  it('blocks an unlinked or unapproved pickup point', async () => {
+    const unlinked = memoryRepo([listingRow()]);
+    unlinked.publishContext = { ...validPublishContext(), pickupPointLinked: false };
+    await expectBlocked(unlinked, new FakeAuditWriter(), [
+      { code: 'pickup_point_not_linked', kind: null },
+    ]);
+
+    const unapproved = memoryRepo([listingRow()]);
+    unapproved.publishContext = { ...validPublishContext(), pickupPointStatus: 'proposed' };
+    await expectBlocked(unapproved, new FakeAuditWriter(), [
+      { code: 'pickup_point_not_approved', kind: null },
+    ]);
+  });
+
+  it('does not run the gate for non-draft listings', async () => {
+    const repo = memoryRepo([listingRow({ status: 'published' })]);
+    const audit = new FakeAuditWriter();
+    const documents: SellerDocumentRepositoryPort = {
+      listBySeller: () => Promise.resolve([]),
+    };
+
+    await expectAppError(
+      service(repo, audit, documents).publish(seller, LISTING_ID, 'req-b', '127.0.0.1', '/t'),
+      'INVALID_LISTING_STATUS_TRANSITION',
+    );
+    expect(audit.entries[0]).toMatchObject({ action: 'listing_published' });
+  });
+
+  it('fails closed when the eligibility audit cannot be written', async () => {
+    const repo = memoryRepo([listingRow()]);
+    repo.publishContext = { ...validPublishContext(), sellerStatus: 'rejected' };
+    const failingAudit: AuditWriterPort = {
+      write: () => Promise.reject(new Error('audit store down')),
+    };
+
+    await expect(
+      service(repo, failingAudit).publish(seller, LISTING_ID, 'req-b', '127.0.0.1', publishTarget),
+    ).rejects.toThrow('audit store down');
     expect(repo.listings[0]?.status).toBe('draft');
   });
 });

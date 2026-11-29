@@ -28,6 +28,7 @@ import { HealthRepository } from './repositories/health-repository.js';
 import { ListingRepository } from './repositories/listing-repository.js';
 import { PickupPointRepository } from './repositories/pickup-point-repository.js';
 import { SellerAdminRepository } from './repositories/seller-admin-repository.js';
+import { SellerDocumentRepository } from './repositories/seller-document-repository.js';
 import { SellerProfileRepository } from './repositories/seller-profile-repository.js';
 import { SpeciesRepository } from './repositories/species-repository.js';
 import { PostgresSellerMembershipRepository } from './repositories/seller-membership-repository.js';
@@ -55,6 +56,10 @@ import { parseFounderAllowlist, RoleResolver } from './services/role-resolver.js
 import type { SellerMembershipRepositoryPort } from './services/role-resolver.js';
 import { SellerAdminService } from './services/seller-admin-service.js';
 import type { SellerAdminServicePort } from './services/seller-admin-service.js';
+import { SellerDocumentService } from './services/seller-document-service.js';
+import type { SellerDocumentServicePort } from './services/seller-document-service.js';
+import { SellerEligibilityService } from './services/seller-eligibility-service.js';
+import type { SellerEligibilityServicePort } from './services/seller-eligibility-service.js';
 import { SpeciesService } from './services/species-service.js';
 import type { SpeciesServicePort } from './services/species-service.js';
 
@@ -106,6 +111,8 @@ export interface BuildAppOptions {
   listingService?: ListingServicePort;
   speciesService?: SpeciesServicePort;
   profileService?: ProfileServicePort;
+  documentService?: SellerDocumentServicePort;
+  eligibilityService?: SellerEligibilityServicePort;
 }
 
 function createIdentityProvider(env: Env): IdentityProviderPort {
@@ -258,6 +265,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
         new ListingRepository(db),
         auditWriter,
         new PostgresSellerMembershipRepository(db),
+        new SellerDocumentRepository(db),
       ),
   );
 
@@ -272,6 +280,25 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
       new ProfileService(
         new SellerProfileRepository(db),
         new PostgresSellerMembershipRepository(db),
+      ),
+  );
+
+  app.decorate(
+    'documentService',
+    options.documentService ??
+      new SellerDocumentService(
+        new PostgresSellerMembershipRepository(db),
+        new SellerDocumentRepository(db),
+      ),
+  );
+
+  app.decorate(
+    'eligibilityService',
+    options.eligibilityService ??
+      new SellerEligibilityService(
+        new PostgresSellerMembershipRepository(db),
+        new SellerProfileRepository(db),
+        new SellerDocumentRepository(db),
       ),
   );
 

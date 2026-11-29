@@ -1,0 +1,89 @@
+import { AppError } from '@justfishd/contracts';
+import type {
+  SellerDocumentListResponse,
+  SellerDocumentRecordBody,
+  SellerDocumentRecordResponse,
+} from '@justfishd/contracts';
+
+import type { SellerDocumentRow } from '../repositories/seller-document-repository.js';
+
+export interface SellerDocumentActor {
+  userId: string;
+}
+
+export interface SellerAccountResolverPort {
+  getSellerAccountIdByUser(userId: string): Promise<string | undefined>;
+}
+
+export interface SellerDocumentRepositoryPort {
+  create(input: {
+    sellerAccountId: string;
+    kind: SellerDocumentRecordBody['kind'];
+    storageKey: string;
+    mime: string;
+    sizeBytes: number;
+    checksum: string;
+    validUntil: Date;
+    uploadedBy: string;
+  }): Promise<SellerDocumentRow>;
+  listBySeller(sellerAccountId: string): Promise<SellerDocumentRow[]>;
+}
+
+export interface SellerDocumentServicePort {
+  create(
+    actor: SellerDocumentActor,
+    body: SellerDocumentRecordBody,
+  ): Promise<SellerDocumentRecordResponse>;
+  list(actor: SellerDocumentActor): Promise<SellerDocumentListResponse>;
+}
+
+function toRecordResponse(row: SellerDocumentRow): SellerDocumentRecordResponse {
+  return {
+    id: row.id,
+    kind: row.kind,
+    mime: row.mime,
+    sizeBytes: row.sizeBytes,
+    validUntil: row.validUntil.toISOString(),
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+// Second step of the two-step document submission (TB.5): the raw upload is
+// already in the private bucket; recording links it to the seller with a
+// kind and expiry. The founder reviews records visually.
+export class SellerDocumentService implements SellerDocumentServicePort {
+  constructor(
+    private readonly membership: SellerAccountResolverPort,
+    private readonly repository: SellerDocumentRepositoryPort,
+  ) {}
+
+  async create(
+    actor: SellerDocumentActor,
+    body: SellerDocumentRecordBody,
+  ): Promise<SellerDocumentRecordResponse> {
+    const sellerAccountId = await this.membership.getSellerAccountIdByUser(actor.userId);
+    if (sellerAccountId === undefined) {
+      throw new AppError('NOT_FOUND', 'Seller account not found');
+    }
+    const row = await this.repository.create({
+      sellerAccountId,
+      kind: body.kind,
+      storageKey: body.storageKey,
+      mime: body.mime,
+      sizeBytes: body.sizeBytes,
+      checksum: body.checksum,
+      validUntil: new Date(body.validUntil),
+      uploadedBy: actor.userId,
+    });
+    return toRecordResponse(row);
+  }
+
+  async list(actor: SellerDocumentActor): Promise<SellerDocumentListResponse> {
+    const sellerAccountId = await this.membership.getSellerAccountIdByUser(actor.userId);
+    if (sellerAccountId === undefined) {
+      throw new AppError('NOT_FOUND', 'Seller account not found');
+    }
+    const rows = await this.repository.listBySeller(sellerAccountId);
+    return { documents: rows.map(toRecordResponse) };
+  }
+}

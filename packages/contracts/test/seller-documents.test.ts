@@ -109,6 +109,9 @@ describe('sellerDocumentRecordBodySchema', () => {
       sellerDocumentRecordBodySchema.safeParse({
         storageKey: 'seller-docs/22222222-2222-4222-8222-222222222222.jpg',
         kind: 'safe_food_accreditation',
+        mime: 'image/jpeg',
+        sizeBytes: 1024,
+        checksum: 'a'.repeat(64),
         validUntil: '2027-06-01T00:00:00.000Z',
       }).success,
     ).toBe(true);
@@ -119,6 +122,9 @@ describe('sellerDocumentRecordBodySchema', () => {
       sellerDocumentRecordBodySchema.safeParse({
         storageKey: 'listings/22222222-2222-4222-8222-222222222222.jpg',
         kind: 'fishing_authority',
+        mime: 'image/jpeg',
+        sizeBytes: 1024,
+        checksum: 'a'.repeat(64),
         validUntil: '2027-06-01T00:00:00.000Z',
       }).success,
     ).toBe(false);
@@ -129,6 +135,32 @@ describe('sellerDocumentRecordBodySchema', () => {
       sellerDocumentRecordBodySchema.safeParse({
         storageKey: 'seller-docs/22222222-2222-4222-8222-222222222222.pdf',
         kind: 'fishing_authority',
+        mime: 'application/pdf',
+        sizeBytes: 1024,
+        checksum: 'a'.repeat(64),
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects upload metadata that does not echo the upload response', () => {
+    expect(
+      sellerDocumentRecordBodySchema.safeParse({
+        storageKey: 'seller-docs/22222222-2222-4222-8222-222222222222.pdf',
+        kind: 'fishing_authority',
+        mime: 'image/webp',
+        sizeBytes: 1024,
+        checksum: 'a'.repeat(64),
+        validUntil: '2027-06-01T00:00:00.000Z',
+      }).success,
+    ).toBe(false);
+    expect(
+      sellerDocumentRecordBodySchema.safeParse({
+        storageKey: 'seller-docs/22222222-2222-4222-8222-222222222222.pdf',
+        kind: 'fishing_authority',
+        mime: 'application/pdf',
+        sizeBytes: 1024,
+        checksum: 'zz'.repeat(32),
+        validUntil: '2027-06-01T00:00:00.000Z',
       }).success,
     ).toBe(false);
   });

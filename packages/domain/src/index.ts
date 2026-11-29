@@ -26,6 +26,7 @@ export {
   REQUIRED_PUBLISH_DOCUMENT_KINDS,
   classifyDocumentExpiry,
   evaluatePublishEligibility,
+  evaluateSellerDocumentReadiness,
 } from './publish-eligibility.js';
 export type {
   DocumentExpiryStatus,

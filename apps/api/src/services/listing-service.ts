@@ -1,4 +1,5 @@
-import type { ListingStatus, Role } from '@justfishd/domain';
+import { evaluatePublishEligibility } from '@justfishd/domain';
+import type { ListingStatus, Role, SellerDocumentKind } from '@justfishd/domain';
 import {
   AppError,
   type ListingBody,
@@ -13,6 +14,7 @@ import {
 import type { AuditAction, AuditWriterPort } from '../ports/audit-writer.js';
 import type {
   ListingDisplayContext,
+  ListingPublishContext,
   ListingRow,
   PublicListingDetailRow,
 } from '../repositories/listing-repository.js';
@@ -27,6 +29,12 @@ export interface ListingActor {
 // listing routes resolve the session user to their account through this).
 export interface SellerAccountResolverPort {
   getSellerAccountIdByUser(userId: string): Promise<string | undefined>;
+}
+
+export interface SellerDocumentRepositoryPort {
+  listBySeller(
+    sellerAccountId: string,
+  ): Promise<Array<{ kind: SellerDocumentKind; validUntil: Date }>>;
 }
 
 export interface ListingRepositoryPort {
@@ -57,6 +65,10 @@ export interface ListingRepositoryPort {
   }): Promise<{ listings: ListingRow[]; hasMore: boolean }>;
   getOwnedById(id: string, sellerAccountId: string): Promise<ListingRow | undefined>;
   getPublishedDetail(id: string): Promise<PublicListingDetailRow | undefined>;
+  getPublishContext(
+    listingId: string,
+    sellerAccountId: string,
+  ): Promise<ListingPublishContext | undefined>;
   updateContent(
     id: string,
     sellerAccountId: string,
@@ -207,6 +219,7 @@ export class ListingService implements ListingServicePort {
     private readonly repository: ListingRepositoryPort,
     private readonly auditWriter: AuditWriterPort,
     private readonly membership: SellerAccountResolverPort,
+    private readonly documents: SellerDocumentRepositoryPort,
   ) {}
 
   async create(userId: string, body: ListingBody): Promise<ListingSummary> {
@@ -288,6 +301,14 @@ export class ListingService implements ListingServicePort {
     ip: string,
     target: string,
   ): Promise<ListingSummary> {
+    // TB.5 gate: drafts pass the eligibility check before the audited
+    // transition. Anything else (unknown, already published, foreign)
+    // falls through to transition(), which audits the denial.
+    const sellerAccountId = await this.resolveSellerAccountId(actor.userId);
+    const current = await this.repository.getOwnedById(listingId, sellerAccountId);
+    if (current !== undefined && current.status === 'draft') {
+      await this.assertPublishEligibility(actor, listingId, sellerAccountId, requestId, ip, target);
+    }
     return this.transition(
       actor,
       listingId,
@@ -298,6 +319,59 @@ export class ListingService implements ListingServicePort {
       ip,
       target,
     );
+  }
+
+  private async assertPublishEligibility(
+    actor: ListingActor,
+    listingId: string,
+    sellerAccountId: string,
+    requestId: string,
+    ip: string,
+    target: string,
+  ): Promise<void> {
+    const context = await this.repository.getPublishContext(listingId, sellerAccountId);
+    if (context === undefined) {
+      throw new AppError('NOT_FOUND', 'Listing not found');
+    }
+    const documents = await this.documents.listBySeller(sellerAccountId);
+    const result = evaluatePublishEligibility({
+      sellerStatus: context.sellerStatus,
+      documents: documents.map((document) => ({
+        kind: document.kind,
+        validUntil: document.validUntil,
+      })),
+      vesselSymbols: context.vesselSymbols,
+      speciesSymbol: context.speciesSymbol,
+      pickupPointStatus: context.pickupPointStatus,
+      pickupPointLinked: context.pickupPointLinked,
+      now: new Date(),
+    });
+    if (result.allowed) {
+      return;
+    }
+
+    // Fail-closed, like every transition: an audit-write failure fails the
+    // request, and a refused publish is recorded with after: null.
+    await this.auditWriter.write({
+      actorId: actor.userId,
+      actorEmail: actor.email,
+      role: actor.role,
+      action: 'listing_publish_blocked',
+      target,
+      entityType: 'listing',
+      entityId: listingId,
+      before: { status: 'draft' },
+      after: null,
+      requestId,
+      ip,
+      at: new Date(),
+    });
+    throw new AppError('PUBLISH_BLOCKED', 'Listing is not eligible to publish', {
+      details: result.blockers.map((blocker) => ({
+        code: blocker.code,
+        kind: blocker.kind ?? null,
+      })),
+    });
   }
 
   async close(

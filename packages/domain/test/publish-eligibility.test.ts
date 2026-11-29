@@ -5,6 +5,7 @@ import {
   REQUIRED_PUBLISH_DOCUMENT_KINDS,
   classifyDocumentExpiry,
   evaluatePublishEligibility,
+  evaluateSellerDocumentReadiness,
 } from '../src/publish-eligibility.js';
 import type { PublishEligibilityInput } from '../src/publish-eligibility.js';
 
@@ -56,9 +57,7 @@ describe('evaluatePublishEligibility', () => {
         ],
       }),
     );
-    expect(result.blockers).toEqual([
-      { code: 'document_expired', kind: 'fishing_authority' },
-    ]);
+    expect(result.blockers).toEqual([{ code: 'document_expired', kind: 'fishing_authority' }]);
   });
 
   it('counts a document valid exactly at the valid_until instant', () => {
@@ -129,6 +128,38 @@ describe('evaluatePublishEligibility', () => {
       { code: 'pickup_point_not_linked' },
       { code: 'pickup_point_not_approved' },
     ]);
+  });
+});
+
+describe('evaluateSellerDocumentReadiness', () => {
+  it('allows an approved seller with current required documents', () => {
+    expect(evaluateSellerDocumentReadiness(input())).toEqual({ allowed: true, blockers: [] });
+  });
+
+  it('blocks an unapproved seller before document checks', () => {
+    const result = evaluateSellerDocumentReadiness(input({ sellerStatus: 'pending' }));
+    expect(result.blockers).toEqual([{ code: 'seller_not_approved' }]);
+  });
+
+  it('blocks each missing required kind in a stable order', () => {
+    const result = evaluateSellerDocumentReadiness(input({ documents: [] }));
+    expect(result.blockers).toEqual(
+      REQUIRED_PUBLISH_DOCUMENT_KINDS.map((kind) => ({ code: 'document_missing', kind })),
+    );
+  });
+
+  it('marks an expired required document as document_expired', () => {
+    const result = evaluateSellerDocumentReadiness(
+      input({
+        documents: [
+          { kind: 'fishing_authority', validUntil: new Date('2026-11-01T00:00:00.000Z') },
+        ],
+      }),
+    );
+    expect(result.blockers).toContainEqual({
+      code: 'document_expired',
+      kind: 'fishing_authority',
+    });
   });
 });
 

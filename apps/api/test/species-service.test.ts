@@ -124,7 +124,13 @@ describe('SpeciesService adminUpsert', () => {
     const result = await service(repo, audit).adminUpsert(
       founder,
       undefined,
-      { name: 'Snapper', active: true, handlingNote: null, cookingTip: 'Best grilled', symbol: null },
+      {
+        name: 'Snapper',
+        active: true,
+        handlingNote: null,
+        cookingTip: 'Best grilled',
+        symbol: null,
+      },
       'req-1',
       '127.0.0.1',
       '/v1/admin/species',
@@ -190,7 +196,13 @@ describe('SpeciesService adminUpsert', () => {
     const result = await service(repo, audit).adminUpsert(
       founder,
       SPECIES_ID,
-      { name: 'Snapper', active: false, handlingNote: 'Keep chilled', cookingTip: null, symbol: null },
+      {
+        name: 'Snapper',
+        active: false,
+        handlingNote: 'Keep chilled',
+        cookingTip: null,
+        symbol: null,
+      },
       'req-4',
       '127.0.0.1',
       '/v1/admin/species/:speciesId',
@@ -201,8 +213,20 @@ describe('SpeciesService adminUpsert', () => {
       action: 'species_updated',
       entityType: 'species',
       entityId: SPECIES_ID,
-      before: { name: 'Snapper', active: true, handlingNote: 'Keep chilled', cookingTip: null, symbol: null },
-      after: { name: 'Snapper', active: false, handlingNote: 'Keep chilled', cookingTip: null, symbol: null },
+      before: {
+        name: 'Snapper',
+        active: true,
+        handlingNote: 'Keep chilled',
+        cookingTip: null,
+        symbol: null,
+      },
+      after: {
+        name: 'Snapper',
+        active: false,
+        handlingNote: 'Keep chilled',
+        cookingTip: null,
+        symbol: null,
+      },
     });
   });
 

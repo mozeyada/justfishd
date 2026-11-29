@@ -53,11 +53,17 @@ export interface PublishEligibilityResult {
   readonly blockers: readonly PublishBlocker[];
 }
 
-// A species without a recorded symbol is never permitted (deny by default);
-// the founder records symbols on species and vessels (V-FISHER).
-export function evaluatePublishEligibility(
-  input: PublishEligibilityInput,
-): PublishEligibilityResult {
+// Seller-level readiness (the eligibility endpoint): approved account plus
+// current required documents. Listing-level checks (species symbol, pickup
+// point) surface at publish time.
+export function evaluateSellerDocumentReadiness(input: {
+  readonly sellerStatus: SellerStatus;
+  readonly documents: ReadonlyArray<{
+    readonly kind: SellerDocumentKind;
+    readonly validUntil: Date;
+  }>;
+  readonly now: Date;
+}): PublishEligibilityResult {
   const blockers: PublishBlocker[] = [];
 
   if (input.sellerStatus !== 'approved') {
@@ -66,13 +72,25 @@ export function evaluatePublishEligibility(
 
   for (const kind of REQUIRED_PUBLISH_DOCUMENT_KINDS) {
     const documents = input.documents.filter((document) => document.kind === kind);
-    const current = documents.some((document) => !isDocumentExpired(document.validUntil, input.now));
+    const current = documents.some(
+      (document) => !isDocumentExpired(document.validUntil, input.now),
+    );
     if (documents.length === 0) {
       blockers.push({ code: 'document_missing', kind });
     } else if (!current) {
       blockers.push({ code: 'document_expired', kind });
     }
   }
+
+  return { allowed: blockers.length === 0, blockers };
+}
+
+// A species without a recorded symbol is never permitted (deny by default);
+// the founder records symbols on species and vessels (V-FISHER).
+export function evaluatePublishEligibility(
+  input: PublishEligibilityInput,
+): PublishEligibilityResult {
+  const blockers: PublishBlocker[] = [...evaluateSellerDocumentReadiness(input).blockers];
 
   const speciesPermitted =
     input.speciesSymbol !== null && input.vesselSymbols.includes(input.speciesSymbol);

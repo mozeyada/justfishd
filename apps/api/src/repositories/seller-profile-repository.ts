@@ -1,5 +1,7 @@
 import { eq } from 'drizzle-orm';
 
+import type { SellerStatus } from '@justfishd/domain';
+
 import type { Db } from '../db/client.js';
 import { sellerAccounts } from '../db/schema.js';
 
@@ -28,6 +30,15 @@ export class SellerProfileRepository {
       .where(eq(sellerAccounts.id, sellerAccountId))
       .limit(1);
     return rows[0];
+  }
+
+  async getStatus(sellerAccountId: string): Promise<SellerStatus | undefined> {
+    const rows = await this.db
+      .select({ status: sellerAccounts.status })
+      .from(sellerAccounts)
+      .where(eq(sellerAccounts.id, sellerAccountId))
+      .limit(1);
+    return rows[0]?.status;
   }
 
   async updateProfile(
