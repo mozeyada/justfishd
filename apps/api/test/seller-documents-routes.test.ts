@@ -1,0 +1,261 @@
+import { createHash } from 'node:crypto';
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  documentUploadResponseSchema,
+  sellerDocumentRecordResponseSchema,
+} from '@justfishd/contracts';
+import { DOCUMENT_MAX_BYTES } from '@justfishd/domain';
+
+import { FakeAuditWriter } from '../src/adapters/fake-audit-writer.js';
+import { FakeStorageProvider } from '../src/adapters/fake-storage-provider.js';
+import { buildApp } from '../src/app.js';
+import type { Env } from '../src/env.js';
+import type { SellerDocumentRow } from '../src/repositories/seller-document-repository.js';
+import { DocumentUploadService } from '../src/services/document-upload-service.js';
+import { SellerDocumentService } from '../src/services/seller-document-service.js';
+
+const env: Env = {
+  DATABASE_URL: 'postgres://justfishd_app:justfishd_app@localhost:5432/justfishd',
+  API_PORT: 4000,
+  LOG_LEVEL: 'silent',
+  NODE_ENV: 'test',
+  IDENTITY_PROVIDER: 'fake',
+  FOUNDER_ALLOWLIST: 'fake_user_zee',
+};
+
+const buyer = { authorization: 'Bearer fake_buyer_alice' };
+const seller = { authorization: 'Bearer fake_seller_sam' };
+
+const SELLER_ID = '11111111-1111-4111-8111-111111111111';
+
+const samMembership = {
+  isApprovedMember: (userId: string) => Promise.resolve(userId === 'fake_user_sam'),
+  getSellerAccountIdByUser: (userId: string) =>
+    Promise.resolve(userId === 'fake_user_sam' ? SELLER_ID : undefined),
+};
+
+async function buildDocumentsApp(): Promise<{
+  app: Awaited<ReturnType<typeof buildApp>>;
+  storage: FakeStorageProvider;
+  records: SellerDocumentRow[];
+}> {
+  const storage = new FakeStorageProvider();
+  const records: SellerDocumentRow[] = [];
+  const documents = new SellerDocumentService(samMembership, {
+    create(input): Promise<SellerDocumentRow> {
+      const row: SellerDocumentRow = {
+        id: '22222222-2222-4222-8222-222222222222',
+        sellerAccountId: input.sellerAccountId,
+        vesselId: null,
+        kind: input.kind,
+        storageKey: input.storageKey,
+        mime: input.mime,
+        sizeBytes: input.sizeBytes,
+        checksum: input.checksum,
+        validUntil: input.validUntil,
+        uploadedBy: input.uploadedBy,
+        createdAt: new Date('2026-11-29T12:00:00.000Z'),
+        updatedAt: new Date('2026-11-29T12:00:00.000Z'),
+      };
+      records.push(row);
+      return Promise.resolve(row);
+    },
+    listBySeller(sellerAccountId: string): Promise<SellerDocumentRow[]> {
+      return Promise.resolve(records.filter((row) => row.sellerAccountId === sellerAccountId));
+    },
+  });
+  const app = await buildApp(env, {
+    sellerMembership: samMembership,
+    auditWriter: new FakeAuditWriter(),
+    storageProvider: storage,
+    documentService: documents,
+    documentUploadService: new DocumentUploadService(storage),
+  });
+  return { app, storage, records };
+}
+
+function pdf(bytes: number): Buffer {
+  return Buffer.alloc(bytes, 9);
+}
+
+function recordBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    storageKey: 'seller-docs/22222222-2222-4222-8222-222222222222.pdf',
+    kind: 'fishing_authority',
+    mime: 'application/pdf',
+    sizeBytes: 2048,
+    checksum: 'a'.repeat(64),
+    validUntil: '2027-06-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+describe('seller document routes', () => {
+  it('stores an uploaded document under a private random key with its checksum', async () => {
+    const { app, storage } = await buildDocumentsApp();
+    const bytes = pdf(2048);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/uploads/documents',
+      headers: { ...seller, 'content-type': 'application/pdf' },
+      payload: bytes,
+    });
+
+    expect(res.statusCode).toBe(201);
+    const body = documentUploadResponseSchema.parse(res.json());
+    expect(body.mime).toBe('application/pdf');
+    expect(body.sizeBytes).toBe(2048);
+    expect(body.key).toMatch(/^seller-docs\/[0-9a-f-]{36}\.pdf$/);
+    expect(body.checksum).toBe(createHash('sha256').update(bytes).digest('hex'));
+    expect(storage.objects.get(body.key)?.bytes).toEqual(new Uint8Array(2048).fill(9));
+
+    await app.close();
+  });
+
+  it('rejects unsupported document types and missing content types with INVALID_DOCUMENT', async () => {
+    const { app, storage } = await buildDocumentsApp();
+
+    const unsupported = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/uploads/documents',
+      headers: { ...seller, 'content-type': 'application/msword' },
+      payload: pdf(10),
+    });
+    expect(unsupported.statusCode).toBe(400);
+    expect(unsupported.json()).toMatchObject({ code: 'INVALID_DOCUMENT' });
+
+    const missingType = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/uploads/documents',
+      headers: seller,
+      payload: pdf(10),
+    });
+    expect(missingType.statusCode).toBe(400);
+    expect(missingType.json()).toMatchObject({ code: 'INVALID_DOCUMENT' });
+
+    expect(storage.objects.size).toBe(0);
+
+    await app.close();
+  });
+
+  it('rejects empty and oversized document bodies', async () => {
+    const { app, storage } = await buildDocumentsApp();
+
+    const empty = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/uploads/documents',
+      headers: { ...seller, 'content-type': 'application/pdf' },
+      payload: Buffer.alloc(0),
+    });
+    expect(empty.statusCode).toBe(400);
+    expect(empty.json()).toMatchObject({ code: 'INVALID_DOCUMENT' });
+
+    const oversized = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/uploads/documents',
+      headers: { ...seller, 'content-type': 'application/pdf' },
+      payload: pdf(DOCUMENT_MAX_BYTES + 1024 + 1),
+    });
+    expect(oversized.statusCode).toBe(413);
+    expect(oversized.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    expect(storage.objects.size).toBe(0);
+
+    await app.close();
+  });
+
+  it('records a document with kind and expiry, then lists it', async () => {
+    const { app, records } = await buildDocumentsApp();
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/documents',
+      headers: seller,
+      payload: recordBody(),
+    });
+    expect(created.statusCode).toBe(201);
+    const createdBody = sellerDocumentRecordResponseSchema.parse(created.json());
+    expect(createdBody).toMatchObject({
+      kind: 'fishing_authority',
+      mime: 'application/pdf',
+      sizeBytes: 2048,
+      validUntil: '2027-06-01T00:00:00.000Z',
+    });
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      sellerAccountId: SELLER_ID,
+      uploadedBy: 'fake_user_sam',
+      checksum: 'a'.repeat(64),
+    });
+
+    const listed = await app.inject({
+      method: 'GET',
+      url: '/v1/seller/documents',
+      headers: seller,
+    });
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json()).toMatchObject({
+      documents: [{ id: '22222222-2222-4222-8222-222222222222', kind: 'fishing_authority' }],
+    });
+
+    await app.close();
+  });
+
+  it('rejects a record body that escapes the seller-docs key prefix or the mime list', async () => {
+    const { app, records } = await buildDocumentsApp();
+
+    const wrongKey = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/documents',
+      headers: seller,
+      payload: recordBody({ storageKey: 'listings/22222222-2222-4222-8222-222222222222.pdf' }),
+    });
+    expect(wrongKey.statusCode).toBe(400);
+    expect(wrongKey.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    const wrongMime = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/documents',
+      headers: seller,
+      payload: recordBody({ mime: 'image/webp' }),
+    });
+    expect(wrongMime.statusCode).toBe(400);
+    expect(wrongMime.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    expect(records).toHaveLength(0);
+
+    await app.close();
+  });
+
+  it('denies buyers and anonymous callers on every document route', async () => {
+    const { app } = await buildDocumentsApp();
+
+    const buyerUpload = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/uploads/documents',
+      headers: { ...buyer, 'content-type': 'application/pdf' },
+      payload: pdf(10),
+    });
+    expect(buyerUpload.statusCode).toBe(403);
+    expect(buyerUpload.json()).toMatchObject({ code: 'FORBIDDEN' });
+
+    const anonymous = await app.inject({
+      method: 'GET',
+      url: '/v1/seller/documents',
+    });
+    expect(anonymous.statusCode).toBe(401);
+
+    const buyerRecord = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/documents',
+      headers: buyer,
+      payload: recordBody(),
+    });
+    expect(buyerRecord.statusCode).toBe(403);
+
+    await app.close();
+  });
+});

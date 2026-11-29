@@ -10,7 +10,12 @@ import {
 } from 'fastify-type-provider-zod';
 
 import { AppError } from '@justfishd/contracts';
-import { PHOTO_MAX_BYTES, PHOTO_MIME_TYPES } from '@justfishd/domain';
+import {
+  DOCUMENT_MAX_BYTES,
+  DOCUMENT_MIME_TYPES,
+  PHOTO_MAX_BYTES,
+  PHOTO_MIME_TYPES,
+} from '@justfishd/domain';
 
 import { ClerkIdentityProvider } from './adapters/clerk-identity-provider.js';
 import { FakeIdentityProvider } from './adapters/fake-identity-provider.js';
@@ -38,11 +43,15 @@ import { adminSpeciesRoutes } from './routes/admin-species.js';
 import { healthRoutes } from './routes/health.js';
 import { listingRoutes } from './routes/listings.js';
 import { pickupPointRoutes } from './routes/pickup-points.js';
+import { sellerDocumentRoutes } from './routes/seller-documents.js';
+import { sellerEligibilityRoutes } from './routes/seller-eligibility.js';
 import { sellerListingRoutes } from './routes/seller-listings.js';
 import { sellerPickupPointRoutes } from './routes/seller-pickup-points.js';
 import { sellerProfileRoutes } from './routes/seller-profile.js';
 import { speciesRoutes } from './routes/species.js';
 import { uploadRoutes } from './routes/uploads.js';
+import { DocumentUploadService } from './services/document-upload-service.js';
+import type { DocumentUploadServicePort } from './services/document-upload-service.js';
 import { HealthService } from './services/health-service.js';
 import { ListingService } from './services/listing-service.js';
 import type { ListingServicePort } from './services/listing-service.js';
@@ -113,6 +122,7 @@ export interface BuildAppOptions {
   profileService?: ProfileServicePort;
   documentService?: SellerDocumentServicePort;
   eligibilityService?: SellerEligibilityServicePort;
+  documentUploadService?: DocumentUploadServicePort;
 }
 
 function createIdentityProvider(env: Env): IdentityProviderPort {
@@ -224,6 +234,21 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
     );
   }
 
+  // Evidence documents follow the same raw-body pattern into the private
+  // bucket (TB.5). image/jpeg and image/png parsers are already registered
+  // above with the same 10 MB limit; only pdf needs its own.
+  for (const mime of DOCUMENT_MIME_TYPES.filter(
+    (candidate) => !(PHOTO_MIME_TYPES as readonly string[]).includes(candidate),
+  )) {
+    app.addContentTypeParser(
+      mime,
+      { parseAs: 'buffer', bodyLimit: DOCUMENT_MAX_BYTES + 1024 },
+      (_request, body, done) => {
+        done(null, body);
+      },
+    );
+  }
+
   const pool = createDbPool(env.DATABASE_URL);
   const db = createDb(pool);
 
@@ -302,6 +327,12 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
       ),
   );
 
+  app.decorate(
+    'documentUploadService',
+    options.documentUploadService ??
+      new DocumentUploadService(options.storageProvider ?? new FakeStorageProvider()),
+  );
+
   app.decorate('healthService', new HealthService(new HealthRepository(pool)));
   app.addHook('onClose', async () => {
     await pool.end();
@@ -319,6 +350,8 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   await app.register(listingRoutes, { prefix: '/v1' });
   await app.register(sellerPickupPointRoutes, { prefix: '/v1/seller' });
   await app.register(uploadRoutes, { prefix: '/v1/seller' });
+  await app.register(sellerDocumentRoutes, { prefix: '/v1/seller' });
+  await app.register(sellerEligibilityRoutes, { prefix: '/v1/seller' });
   await app.register(sellerListingRoutes, { prefix: '/v1/seller' });
   await app.register(sellerProfileRoutes, { prefix: '/v1/seller' });
   await app.register(adminSellerRoutes, { prefix: '/v1/admin' });

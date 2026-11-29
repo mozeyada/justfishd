@@ -1,0 +1,101 @@
+import {
+  AppError,
+  documentUploadResponseSchema,
+  errorEnvelopeSchema,
+  sellerDocumentListResponseSchema,
+  sellerDocumentRecordBodySchema,
+  sellerDocumentRecordResponseSchema,
+} from '@justfishd/contracts';
+import { isAllowedDocumentMime } from '@justfishd/domain';
+
+import type { AppInstance } from '../app.js';
+import { requireRole } from '../plugins/require-role.js';
+import type { DocumentUploadServicePort } from '../services/document-upload-service.js';
+import type { SellerDocumentServicePort } from '../services/seller-document-service.js';
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    documentUploadService: DocumentUploadServicePort;
+    documentService: SellerDocumentServicePort;
+  }
+}
+
+// Seller evidence documents (TB.5): two-step submission — raw upload to the
+// private bucket, then a record row with kind and valid_until. Recording is
+// the step the publish gate and the founder review rely on.
+export function sellerDocumentRoutes(app: AppInstance): void {
+  requireRole(app, 'seller');
+
+  app.post(
+    '/uploads/documents',
+    {
+      // preParsing runs before content parsing, so unsupported media types
+      // (docx, missing header) get the typed INVALID_DOCUMENT error instead
+      // of a generic parser 415. Route-level: the record/list routes below
+      // carry JSON bodies and must not be gated on the document MIME list.
+      preParsing: async (request, _reply, payload) => {
+        const contentType = request.headers['content-type'] ?? '';
+        const mime = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+        if (!isAllowedDocumentMime(mime)) {
+          throw new AppError('INVALID_DOCUMENT', `Unsupported document type: ${mime}`);
+        }
+        return payload;
+      },
+      schema: {
+        response: {
+          201: documentUploadResponseSchema,
+          400: errorEnvelopeSchema,
+          401: errorEnvelopeSchema,
+          403: errorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!(request.body instanceof Uint8Array)) {
+        throw new AppError('INVALID_DOCUMENT', 'Document body is required');
+      }
+      const contentType = request.headers['content-type'] ?? '';
+      const mime = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+      const uploaded = await app.documentUploadService.upload(request.body, mime);
+      return reply.code(201).send(uploaded);
+    },
+  );
+
+  app.post(
+    '/documents',
+    {
+      schema: {
+        body: sellerDocumentRecordBodySchema,
+        response: {
+          201: sellerDocumentRecordResponseSchema,
+          400: errorEnvelopeSchema,
+          401: errorEnvelopeSchema,
+          403: errorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const recorded = await app.documentService.create(
+        { userId: request.session.userId },
+        request.body,
+      );
+      return reply.code(201).send(recorded);
+    },
+  );
+
+  app.get(
+    '/documents',
+    {
+      schema: {
+        response: {
+          200: sellerDocumentListResponseSchema,
+          401: errorEnvelopeSchema,
+          403: errorEnvelopeSchema,
+        },
+      },
+    },
+    async (request) => {
+      return app.documentService.list({ userId: request.session.userId });
+    },
+  );
+}

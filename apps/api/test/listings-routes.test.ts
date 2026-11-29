@@ -485,6 +485,34 @@ describe('seller listing routes', () => {
     await app.close();
   });
 
+  it('refuses to publish an ineligible draft with PUBLISH_BLOCKED details (TB.5)', async () => {
+    const repo = memoryRepo([listingRow()]);
+    repo.publishContext = {
+      sellerStatus: 'pending',
+      vesselSymbols: ['L1'],
+      speciesSymbol: 'L1',
+      pickupPointStatus: 'approved',
+      pickupPointLinked: true,
+    };
+    const { app, audit } = await buildListingsApp(repo);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: `/v1/seller/listings/${LISTING_ID}/publish`,
+      headers: seller,
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({
+      code: 'PUBLISH_BLOCKED',
+      details: [{ code: 'seller_not_approved', kind: null }],
+    });
+    expect(repo.listings[0]?.status).toBe('draft');
+    expect(audit.entries[0]).toMatchObject({ action: 'listing_publish_blocked', after: null });
+
+    await app.close();
+  });
+
   it('denies buyers and anonymous callers on seller routes', async () => {
     const { app } = await buildListingsApp(memoryRepo());
 
