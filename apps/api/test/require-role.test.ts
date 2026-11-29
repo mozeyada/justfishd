@@ -123,7 +123,7 @@ describe('requireRole denial matrix', () => {
   it('an empty founder allow-list denies everyone the founder gate', async () => {
     const noFoundersApp = await buildApp(
       { ...env, FOUNDER_ALLOWLIST: undefined },
-      { sellerMembership: samMembership },
+      { sellerMembership: samMembership, auditWriter: new FakeAuditWriter() },
     );
     await noFoundersApp.register(
       (scope) => {
