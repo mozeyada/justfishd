@@ -18,8 +18,12 @@ export const speciesListResponseSchema = z.object({
 
 export type SpeciesListResponse = z.infer<typeof speciesListResponseSchema>;
 
+// The symbol is the fishery symbol from the vessel's permitted-symbol list
+// (TB.5 publish gate); founders record it here and on vessels (V-FISHER).
+// It stays off the public summary — buyers do not need it.
 export const speciesAdminSchema = speciesSummarySchema.extend({
   active: z.boolean(),
+  symbol: z.string().min(1).max(8).nullable(),
 });
 
 export type SpeciesAdmin = z.infer<typeof speciesAdminSchema>;
@@ -35,6 +39,7 @@ export const speciesUpsertBodySchema = z.object({
   active: z.boolean(),
   handlingNote: z.string().max(280).nullable().default(null),
   cookingTip: z.string().max(280).nullable().default(null),
+  symbol: z.string().min(1).max(8).nullable().default(null),
 });
 
 export type SpeciesUpsertBody = z.infer<typeof speciesUpsertBodySchema>;

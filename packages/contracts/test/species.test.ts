@@ -27,7 +27,7 @@ describe('speciesSummarySchema', () => {
 });
 
 describe('speciesAdminSchema', () => {
-  it('adds the active flag to the summary', () => {
+  it('adds the active flag and symbol to the summary', () => {
     expect(
       speciesAdminSchema.safeParse({
         id: UUID,
@@ -35,6 +35,7 @@ describe('speciesAdminSchema', () => {
         handlingNote: null,
         cookingTip: null,
         active: true,
+        symbol: null,
       }).success,
     ).toBe(true);
     expect(
