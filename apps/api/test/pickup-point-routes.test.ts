@@ -97,8 +97,7 @@ function stubRepository(
       return Promise.resolve(
         this.points.filter(
           (point) =>
-            point.proposedBySellerAccountId === sellerAccountId ||
-            linkedPointIds.has(point.id),
+            point.proposedBySellerAccountId === sellerAccountId || linkedPointIds.has(point.id),
         ),
       );
     },
@@ -134,9 +133,7 @@ function stubRepository(
       return Promise.resolve(id === SELLER_ID || id === OTHER_SELLER_ID);
     },
     transitionStatus(id, from, to) {
-      const index = this.points.findIndex(
-        (point) => point.id === id && point.status === from,
-      );
+      const index = this.points.findIndex((point) => point.id === id && point.status === from);
       if (index === -1) {
         return Promise.resolve(undefined);
       }
@@ -320,13 +317,25 @@ describe('admin pickup point routes', () => {
 
   it('lists and filters points for a founder', async () => {
     const { app } = await buildPointsApp(
-      stubRepository([pointRow({ status: 'approved' }), pointRow({ id: '99999999-9999-4999-8999-999999999999' })]),
+      stubRepository([
+        pointRow({ status: 'approved' }),
+        pointRow({ id: '99999999-9999-4999-8999-999999999999' }),
+      ]),
     );
 
-    const all = await app.inject({ method: 'GET', url: '/v1/admin/pickup-points', headers: founder });
+    const all = await app.inject({
+      method: 'GET',
+      url: '/v1/admin/pickup-points',
+      headers: founder,
+    });
     expect(all.statusCode).toBe(200);
-    expect(all.json().points).toHaveLength(2);
-    expect(all.json().nextCursor).toBeNull();
+    expect(all.json()).toMatchObject({
+      points: [
+        { id: POINT_ID, status: 'approved' },
+        { id: '99999999-9999-4999-8999-999999999999', status: 'proposed' },
+      ],
+      nextCursor: null,
+    });
 
     const proposed = await app.inject({
       method: 'GET',
@@ -334,11 +343,15 @@ describe('admin pickup point routes', () => {
       headers: founder,
     });
     expect(proposed.statusCode).toBe(200);
-    expect(proposed.json().points).toHaveLength(1);
-    expect(proposed.json().points[0]).toMatchObject({
-      id: '99999999-9999-4999-8999-999999999999',
-      status: 'proposed',
-      proposedBySellerAccountId: SELLER_ID,
+    expect(proposed.json()).toMatchObject({
+      points: [
+        {
+          id: '99999999-9999-4999-8999-999999999999',
+          status: 'proposed',
+          proposedBySellerAccountId: SELLER_ID,
+        },
+      ],
+      nextCursor: null,
     });
 
     await app.close();
@@ -404,7 +417,11 @@ describe('admin pickup point routes', () => {
       id: POINT_ID,
       linkedSellers: [
         { sellerAccountId: SELLER_ID, displayName: 'Test Boats' },
-        { sellerAccountId: OTHER_SELLER_ID, displayName: 'Other Boats', evidenceNote: 'shared berth agreement signed' },
+        {
+          sellerAccountId: OTHER_SELLER_ID,
+          displayName: 'Other Boats',
+          evidenceNote: 'shared berth agreement signed',
+        },
       ],
     });
 

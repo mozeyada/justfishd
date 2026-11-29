@@ -282,9 +282,7 @@ export class PickupPointService implements PickupPointServicePort {
       entityType: 'pickup_point',
       entityId: pointId,
       before: { status: from },
-      after: allowed
-        ? { status: 'inactive', ...(reason === undefined ? {} : { reason }) }
-        : null,
+      after: allowed ? { status: 'inactive', ...(reason === undefined ? {} : { reason }) } : null,
       requestId,
       ip,
       at: new Date(),
@@ -355,7 +353,10 @@ export class PickupPointService implements PickupPointServicePort {
       evidenceNote,
     });
     if (result.status === 'duplicate') {
-      throw new AppError('PICKUP_POINT_LINK_EXISTS', 'Seller is already linked to this pickup point');
+      throw new AppError(
+        'PICKUP_POINT_LINK_EXISTS',
+        'Seller is already linked to this pickup point',
+      );
     }
     return this.adminGet(pointId);
   }

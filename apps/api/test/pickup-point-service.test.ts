@@ -101,8 +101,7 @@ function memoryRepo(
       const rows = this.points
         .filter(
           (point) =>
-            point.proposedBySellerAccountId === sellerAccountId ||
-            linkedPointIds.has(point.id),
+            point.proposedBySellerAccountId === sellerAccountId || linkedPointIds.has(point.id),
         )
         .sort(
           (a, b) =>
@@ -151,9 +150,7 @@ function memoryRepo(
       return Promise.resolve(this.sellerDisplayNames.has(id));
     },
     transitionStatus(id, from, to) {
-      const index = this.points.findIndex(
-        (point) => point.id === id && point.status === from,
-      );
+      const index = this.points.findIndex((point) => point.id === id && point.status === from);
       if (index === -1) {
         return Promise.resolve(undefined);
       }
@@ -266,7 +263,13 @@ describe('PickupPointService seller flows', () => {
     });
     const repo = memoryRepo(
       [own, shared, unrelated],
-      [linkRow({ sellerAccountId: SELLER_ID, pickupPointId: shared.id, evidenceNote: 'shared berth' })],
+      [
+        linkRow({
+          sellerAccountId: SELLER_ID,
+          pickupPointId: shared.id,
+          evidenceNote: 'shared berth',
+        }),
+      ],
     );
 
     const result = await service(repo).listOwn('fake_user_sam');
@@ -317,17 +320,21 @@ describe('PickupPointService admin flows', () => {
     });
     expect(page.nextCursor).toBe('2026-11-21T00:00:00.000Z|33333333-3333-4333-8333-333333333333');
 
-    const second = await service(repo).adminList({ limit: 1, cursor: page.nextCursor ?? undefined });
+    const second = await service(repo).adminList({
+      limit: 1,
+      cursor: page.nextCursor ?? undefined,
+    });
     expect(second.points[0]?.id).toBe(older.id);
     expect(second.nextCursor).toBeNull();
   });
 
   it('rejects an invalid cursor', async () => {
-    await expect(service(memoryRepo([pointRow()])).adminList({ limit: 20, cursor: 'garbage' }))
-      .rejects.toSatisfy(
-        (error: unknown) =>
-          error instanceof AppError && error.code === 'VALIDATION_FAILED' && error.statusCode === 400,
-      );
+    await expect(
+      service(memoryRepo([pointRow()])).adminList({ limit: 20, cursor: 'garbage' }),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof AppError && error.code === 'VALIDATION_FAILED' && error.statusCode === 400,
+    );
   });
 
   it('returns the detail with linked sellers, 404 for an unknown point', async () => {
@@ -351,8 +358,11 @@ describe('PickupPointService admin flows', () => {
       ],
     });
 
-    await expect(service(memoryRepo()).adminGet('99999999-9999-4999-8999-999999999999')).rejects
-      .toSatisfy((error: unknown) => error instanceof AppError && error.code === 'NOT_FOUND');
+    await expect(
+      service(memoryRepo()).adminGet('99999999-9999-4999-8999-999999999999'),
+    ).rejects.toSatisfy(
+      (error: unknown) => error instanceof AppError && error.code === 'NOT_FOUND',
+    );
   });
 
   it('approves a proposed point, records evidence and links the proposer', async () => {
@@ -368,7 +378,11 @@ describe('PickupPointService admin flows', () => {
       '/v1/admin/pickup-points/:pickupPointId/approve',
     );
 
-    expect(result).toMatchObject({ id: POINT_ID, status: 'approved', permissionEvidence: 'marina manager email on file' });
+    expect(result).toMatchObject({
+      id: POINT_ID,
+      status: 'approved',
+      permissionEvidence: 'marina manager email on file',
+    });
     expect(repo.points[0]?.status).toBe('approved');
     expect(repo.links).toHaveLength(1);
     expect(repo.links[0]).toMatchObject({
@@ -473,10 +487,7 @@ describe('PickupPointService admin flows', () => {
   });
 
   it('links a second seller to an approved point and audits it', async () => {
-    const repo = memoryRepo(
-      [pointRow({ status: 'approved' })],
-      [linkRow()],
-    );
+    const repo = memoryRepo([pointRow({ status: 'approved' })], [linkRow()]);
     const audit = new FakeAuditWriter();
 
     const detail = await service(repo, audit).link(
@@ -507,7 +518,15 @@ describe('PickupPointService admin flows', () => {
     const audit = new FakeAuditWriter();
 
     await expect(
-      service(repo, audit).link(founder, POINT_ID, OTHER_SELLER_ID, 'note', 'req-8', '127.0.0.1', '/t'),
+      service(repo, audit).link(
+        founder,
+        POINT_ID,
+        OTHER_SELLER_ID,
+        'note',
+        'req-8',
+        '127.0.0.1',
+        '/t',
+      ),
     ).rejects.toSatisfy(
       (error: unknown) =>
         error instanceof AppError && error.code === 'INVALID_PICKUP_POINT_STATUS_TRANSITION',
@@ -557,7 +576,14 @@ describe('PickupPointService admin flows', () => {
     };
 
     await expect(
-      service(repo, failingAudit).approve(founder, POINT_ID, 'evidence', 'req-11', '127.0.0.1', '/t'),
+      service(repo, failingAudit).approve(
+        founder,
+        POINT_ID,
+        'evidence',
+        'req-11',
+        '127.0.0.1',
+        '/t',
+      ),
     ).rejects.toThrow('audit store down');
 
     expect(repo.points[0]?.status).toBe('proposed');

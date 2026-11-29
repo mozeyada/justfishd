@@ -183,14 +183,8 @@ export const pickupPoints = pgTable(
   },
   (table) => [
     index('pickup_points_proposed_by_seller_account_id_idx').on(table.proposedBySellerAccountId),
-    check(
-      'pickup_points_name_bounds',
-      sql`char_length(${table.name}) BETWEEN 1 AND 120`,
-    ),
-    check(
-      'pickup_points_address_bounds',
-      sql`char_length(${table.address}) BETWEEN 1 AND 240`,
-    ),
+    check('pickup_points_name_bounds', sql`char_length(${table.name}) BETWEEN 1 AND 120`),
+    check('pickup_points_address_bounds', sql`char_length(${table.address}) BETWEEN 1 AND 240`),
     check(
       'pickup_points_permission_evidence_bounds',
       sql`${table.permissionEvidence} IS NULL OR char_length(${table.permissionEvidence}) <= 1000`,

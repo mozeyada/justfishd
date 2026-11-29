@@ -22,8 +22,7 @@ export interface PickupPointLinkedSellerRow {
 }
 
 export type CreateLinkResult =
-  | { status: 'created'; link: SellerPickupPointRow }
-  | { status: 'duplicate' };
+  { status: 'created'; link: SellerPickupPointRow } | { status: 'duplicate' };
 
 function isUniqueViolation(error: unknown): boolean {
   return (

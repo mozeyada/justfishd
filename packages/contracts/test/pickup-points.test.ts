@@ -25,7 +25,9 @@ describe('pickupPointStatusSchema', () => {
 describe('pickupPointPublicListResponseSchema', () => {
   it('accepts a list of public points', () => {
     const parsed = pickupPointPublicListResponseSchema.safeParse({
-      points: [{ id: UUID, name: 'Manly Boat Harbour', address: '1 Wyvernleigh Cl, Manly QLD 4179' }],
+      points: [
+        { id: UUID, name: 'Manly Boat Harbour', address: '1 Wyvernleigh Cl, Manly QLD 4179' },
+      ],
     });
     expect(parsed.success).toBe(true);
   });
@@ -88,9 +90,7 @@ describe('pickup point action bodies', () => {
 
   it('deactivate accepts an optional reason', () => {
     expect(pickupPointDeactivateBodySchema.safeParse({}).success).toBe(true);
-    expect(
-      pickupPointDeactivateBodySchema.safeParse({ reason: 'lease ended' }).success,
-    ).toBe(true);
+    expect(pickupPointDeactivateBodySchema.safeParse({ reason: 'lease ended' }).success).toBe(true);
     expect(pickupPointDeactivateBodySchema.safeParse({ reason: '' }).success).toBe(false);
   });
 
