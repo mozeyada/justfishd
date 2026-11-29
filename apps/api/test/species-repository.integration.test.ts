@@ -177,4 +177,56 @@ describeWithDb('SpeciesRepository (real Postgres)', () => {
       return cause instanceof Error && cause.message.includes('species_handling_note_bounds');
     });
   });
+
+  it('bounds the fishery symbol to 1-8 characters and accepts null (TB.5)', async () => {
+    await expect(
+      db.insert(schema.species).values({
+        name: `Symbol ${randomUUID()}`,
+        active: true,
+        handlingNote: null,
+        cookingTip: null,
+        symbol: 'L'.repeat(9),
+      }),
+    ).rejects.toSatisfy((error: unknown) => {
+      const cause = error instanceof Error ? error.cause : undefined;
+      return cause instanceof Error && cause.message.includes('species_symbol_bounds');
+    });
+
+    await expect(
+      db.insert(schema.species).values({
+        name: `Symbol ${randomUUID()}`,
+        active: true,
+        handlingNote: null,
+        cookingTip: null,
+        symbol: '',
+      }),
+    ).rejects.toSatisfy((error: unknown) => {
+      const cause = error instanceof Error ? error.cause : undefined;
+      return cause instanceof Error && cause.message.includes('species_symbol_bounds');
+    });
+
+    const withSymbol = await db
+      .insert(schema.species)
+      .values({
+        name: `Symbol ${randomUUID()}`,
+        active: true,
+        handlingNote: null,
+        cookingTip: null,
+        symbol: 'L1',
+      })
+      .returning();
+    expect(withSymbol[0]?.symbol).toBe('L1');
+
+    const withoutSymbol = await db
+      .insert(schema.species)
+      .values({
+        name: `Symbol ${randomUUID()}`,
+        active: true,
+        handlingNote: null,
+        cookingTip: null,
+        symbol: null,
+      })
+      .returning();
+    expect(withoutSymbol[0]?.symbol).toBeNull();
+  });
 });

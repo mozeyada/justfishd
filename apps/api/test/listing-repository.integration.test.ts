@@ -425,6 +425,99 @@ describeWithDb('ListingRepository (real Postgres)', () => {
     expect(persisted?.status).toBe('published');
   });
 
+  it('resolves the publish context with symbols, statuses and linkage', async () => {
+    const seller = await seedSeller({ status: 'approved' });
+    const other = await seedSeller();
+    const species = await seedSpecies({ symbol: 'L1' });
+    const vessel = await seedVessel(seller.id);
+    const point = await seedPoint(seller.id);
+
+    const row = await repo.create({
+      sellerAccountId: seller.id,
+      vesselId: vessel.id,
+      speciesId: species.id,
+      pickupPointId: point.id,
+      content: content(),
+      display: displayCtx(),
+    });
+
+    const context = await repo.getPublishContext(row.id, seller.id);
+    expect(context).toEqual({
+      sellerStatus: 'approved',
+      vesselSymbols: ['L1'],
+      speciesSymbol: 'L1',
+      pickupPointStatus: 'approved',
+      pickupPointLinked: true,
+    });
+
+    await expect(repo.getPublishContext(row.id, other.id)).resolves.toBeUndefined();
+    await expect(repo.getPublishContext(randomUUID(), seller.id)).resolves.toBeUndefined();
+  });
+
+  it('reports an unlinked and an unapproved pickup point in the publish context', async () => {
+    const seller = await seedSeller();
+    const other = await seedSeller();
+    const species = await seedSpecies({ symbol: 'L1' });
+    const vessel = await seedVessel(seller.id);
+    const unlinked = await seedPoint(other.id);
+    const proposed = await seedPoint(seller.id, { status: 'proposed' });
+
+    const onUnlinked = await repo.create({
+      sellerAccountId: seller.id,
+      vesselId: vessel.id,
+      speciesId: species.id,
+      pickupPointId: unlinked.id,
+      content: content(),
+      display: displayCtx(),
+    });
+    expect(await repo.getPublishContext(onUnlinked.id, seller.id)).toMatchObject({
+      pickupPointStatus: 'approved',
+      pickupPointLinked: false,
+    });
+
+    const onProposed = await repo.create({
+      sellerAccountId: seller.id,
+      vesselId: vessel.id,
+      speciesId: species.id,
+      pickupPointId: proposed.id,
+      content: content(),
+      display: displayCtx(),
+    });
+    expect(await repo.getPublishContext(onProposed.id, seller.id)).toMatchObject({
+      pickupPointStatus: 'proposed',
+      pickupPointLinked: true,
+    });
+  });
+
+  it('counts a shared pickup point link (seller_pickup_points) as linked', async () => {
+    const owner = await seedSeller();
+    const member = await seedSeller();
+    const species = await seedSpecies({ symbol: 'L1' });
+    const vessel = await seedVessel(member.id);
+    const point = await seedPoint(owner.id);
+
+    await db.insert(schema.sellerPickupPoints).values({
+      sellerAccountId: member.id,
+      pickupPointId: point.id,
+      permissionConfirmedAt: new Date(),
+      confirmedBy: 'fake_user_zee',
+      evidenceNote: 'shared berth',
+    });
+
+    const row = await repo.create({
+      sellerAccountId: member.id,
+      vesselId: vessel.id,
+      speciesId: species.id,
+      pickupPointId: point.id,
+      content: content(),
+      display: displayCtx(),
+    });
+
+    expect(await repo.getPublishContext(row.id, member.id)).toMatchObject({
+      pickupPointLinked: true,
+    });
+  });
+
   it('updates only the seller-editable profile fields', async () => {
     const seller = await seedSeller();
 
