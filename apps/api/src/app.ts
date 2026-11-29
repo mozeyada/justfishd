@@ -25,24 +25,38 @@ import type { AuditWriterPort } from './ports/audit-writer.js';
 import type { IdentityProviderPort } from './ports/identity-provider.js';
 import type { StorageProviderPort } from './ports/storage-provider.js';
 import { HealthRepository } from './repositories/health-repository.js';
+import { ListingRepository } from './repositories/listing-repository.js';
 import { PickupPointRepository } from './repositories/pickup-point-repository.js';
 import { SellerAdminRepository } from './repositories/seller-admin-repository.js';
+import { SellerProfileRepository } from './repositories/seller-profile-repository.js';
+import { SpeciesRepository } from './repositories/species-repository.js';
 import { PostgresSellerMembershipRepository } from './repositories/seller-membership-repository.js';
 import { adminPickupPointRoutes } from './routes/admin-pickup-points.js';
 import { adminSellerRoutes } from './routes/admin-sellers.js';
+import { adminSpeciesRoutes } from './routes/admin-species.js';
 import { healthRoutes } from './routes/health.js';
+import { listingRoutes } from './routes/listings.js';
 import { pickupPointRoutes } from './routes/pickup-points.js';
+import { sellerListingRoutes } from './routes/seller-listings.js';
 import { sellerPickupPointRoutes } from './routes/seller-pickup-points.js';
+import { sellerProfileRoutes } from './routes/seller-profile.js';
+import { speciesRoutes } from './routes/species.js';
 import { uploadRoutes } from './routes/uploads.js';
 import { HealthService } from './services/health-service.js';
+import { ListingService } from './services/listing-service.js';
+import type { ListingServicePort } from './services/listing-service.js';
 import { PhotoUploadService } from './services/photo-upload-service.js';
 import type { PhotoUploadServicePort } from './services/photo-upload-service.js';
 import { PickupPointService } from './services/pickup-point-service.js';
 import type { PickupPointServicePort } from './services/pickup-point-service.js';
+import { ProfileService } from './services/profile-service.js';
+import type { ProfileServicePort } from './services/profile-service.js';
 import { parseFounderAllowlist, RoleResolver } from './services/role-resolver.js';
 import type { SellerMembershipRepositoryPort } from './services/role-resolver.js';
 import { SellerAdminService } from './services/seller-admin-service.js';
 import type { SellerAdminServicePort } from './services/seller-admin-service.js';
+import { SpeciesService } from './services/species-service.js';
+import type { SpeciesServicePort } from './services/species-service.js';
 
 export type AppInstance = FastifyInstance<
   Server,
@@ -72,7 +86,14 @@ function isValidationError(error: unknown): error is FastifyError {
   return typeof error === 'object' && error !== null && 'validation' in error;
 }
 
-const PUBLIC_PATHS = ['/healthz', '/readyz', '/v1/pickup-points'] as const;
+const PUBLIC_PATHS = [
+  '/healthz',
+  '/readyz',
+  '/v1/pickup-points',
+  '/v1/species',
+  '/v1/listings',
+  '/v1/listings/:listingId',
+] as const;
 
 export interface BuildAppOptions {
   identityProvider?: IdentityProviderPort;
@@ -82,6 +103,9 @@ export interface BuildAppOptions {
   sellerAdminService?: SellerAdminServicePort;
   pickupPointService?: PickupPointServicePort;
   photoUploadService?: PhotoUploadServicePort;
+  listingService?: ListingServicePort;
+  speciesService?: SpeciesServicePort;
+  profileService?: ProfileServicePort;
 }
 
 function createIdentityProvider(env: Env): IdentityProviderPort {
@@ -227,6 +251,30 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
       new PhotoUploadService(options.storageProvider ?? new FakeStorageProvider()),
   );
 
+  app.decorate(
+    'listingService',
+    options.listingService ??
+      new ListingService(
+        new ListingRepository(db),
+        auditWriter,
+        new PostgresSellerMembershipRepository(db),
+      ),
+  );
+
+  app.decorate(
+    'speciesService',
+    options.speciesService ?? new SpeciesService(new SpeciesRepository(db), auditWriter),
+  );
+
+  app.decorate(
+    'profileService',
+    options.profileService ??
+      new ProfileService(
+        new SellerProfileRepository(db),
+        new PostgresSellerMembershipRepository(db),
+      ),
+  );
+
   app.decorate('healthService', new HealthService(new HealthRepository(pool)));
   app.addHook('onClose', async () => {
     await pool.end();
@@ -240,10 +288,15 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
 
   await app.register(healthRoutes);
   await app.register(pickupPointRoutes, { prefix: '/v1' });
+  await app.register(speciesRoutes, { prefix: '/v1' });
+  await app.register(listingRoutes, { prefix: '/v1' });
   await app.register(sellerPickupPointRoutes, { prefix: '/v1/seller' });
   await app.register(uploadRoutes, { prefix: '/v1/seller' });
+  await app.register(sellerListingRoutes, { prefix: '/v1/seller' });
+  await app.register(sellerProfileRoutes, { prefix: '/v1/seller' });
   await app.register(adminSellerRoutes, { prefix: '/v1/admin' });
   await app.register(adminPickupPointRoutes, { prefix: '/v1/admin' });
+  await app.register(adminSpeciesRoutes, { prefix: '/v1/admin' });
 
   return app;
 }
