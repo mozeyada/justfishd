@@ -98,6 +98,22 @@ Facts:
 - Rationale: phone browsers (including iPhone Safari) convert HEIC to JPEG on web upload, so JPEG/PNG/WebP covers real devices; server-side resize keeps bucket egress and page loads small (typical result 100-400 KB); stripping EXIF removes GPS location from fisher photos.
 - HEIC note (verified 25 November 2026): iOS Safari converts HEIC to JPEG when picking from the Photos library in a web upload ([Stack Overflow 64093027](https://stackoverflow.com/questions/64093027/is-it-possible-to-make-ios-safari-upload-original-heic-photos-without-jpeg-conve), [Hacker News 23260987](https://news.ycombinator.com/item?id=23260987)); "Save to Files" can preserve HEIC, so rejecting HEIC stays as a defensive rule.
 
+## V-SHARP — image processing library for the V-PHOTO pipeline (Stage B, TB.7)
+
+- Verified: 29 November 2026, by AI (Qoder) for Zeyada, before any integration code (guardrail §12.2).
+- Version: **sharp 0.35.5** — npm registry publish date 2026-09-27 (registry `time` metadata, queried 2026-11-29); latest 0.35.6 was published 2026-11-28, inside the 14-day rule-11 window, so 0.35.5 is pinned. Apache-2.0 licensed.
+- Sources (fetched 2026-11-29): official API docs https://sharp.pixelplumbing.com/api-resize and https://sharp.pixelplumbing.com/api-output, plus the installed 0.35.5 type definitions.
+
+Facts:
+
+1. **Resize to fit with no upscaling.** `resize`: "`inside`: Preserving aspect ratio, resize the image to be as large as possible while ensuring its dimensions are less than or equal to both those specified." `withoutEnlargement` (default false): "Do not scale up if the width _or_ height are already less than the target dimensions". The documented example `resize(200, 200, { fit: 'inside', withoutEnlargement: true }).toFormat('jpeg')` yields "JPEG image data no wider and no higher than 200 pixels and no larger than the input image" — the exact V-PHOTO 1600 px longest-edge behaviour.
+2. **EXIF/GPS/metadata stripped by default.** `toBuffer`: "By default all metadata will be removed, which includes EXIF-based orientation." `keepMetadata` (the opt-in): "The default behaviour, when `keepMetadata` is not used, is to convert to the device-independent sRGB colour space and strip all metadata, including the removal of any ICC profile." So the V-PHOTO EXIF/GPS stripping needs no extra call — we simply never call keep*/with* metadata.
+3. **EXIF orientation must be applied to the pixels before stripping** (otherwise stripping the Orientation tag leaves sideways photos). `rotate()` defaults to `angle=auto`: "auto-rotate based on EXIF orientation" and `autoOrient()` is "Alias for calling `rotate()` with no arguments, which orients the image based on EXIF orientation." The pipeline therefore calls `.rotate()` first; the stripped tag is then harmless.
+4. **JPEG quality 80.** `jpeg([options])`: `quality` "integer 1-100", **default `80`** — matches V-PHOTO exactly; the pipeline sets `{ quality: 80 }` explicitly.
+5. **Input size check.** `metadata()` returns `width`/`height` ("EXIF orientation is not taken into consideration") for the <400 px longest-edge rejection, and `autoOrient.width/height` ("EXIF orientation is taken into consideration") — the orientation-aware pair is used for the V-PHOTO minimum.
+
+Implications: one sharp pipeline implements the whole V-PHOTO server-side transform (rotate → resize-inside 1600 no-enlarge → jpeg q80 → strip). New-dependency approval by Zeyada is part of the TB.7 PR review (rule 11).
+
 ## V-CLERK — Clerk plan, price and MFA (Stage 0)
 
 - Verified: 25 November 2026, by AI (Qoder) for Zeyada.
