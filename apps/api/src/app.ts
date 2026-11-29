@@ -22,11 +22,17 @@ import { registerAuth } from './plugins/auth.js';
 import type { AuditWriterPort } from './ports/audit-writer.js';
 import type { IdentityProviderPort } from './ports/identity-provider.js';
 import { HealthRepository } from './repositories/health-repository.js';
+import { PickupPointRepository } from './repositories/pickup-point-repository.js';
 import { SellerAdminRepository } from './repositories/seller-admin-repository.js';
 import { PostgresSellerMembershipRepository } from './repositories/seller-membership-repository.js';
+import { adminPickupPointRoutes } from './routes/admin-pickup-points.js';
 import { adminSellerRoutes } from './routes/admin-sellers.js';
 import { healthRoutes } from './routes/health.js';
+import { pickupPointRoutes } from './routes/pickup-points.js';
+import { sellerPickupPointRoutes } from './routes/seller-pickup-points.js';
 import { HealthService } from './services/health-service.js';
+import { PickupPointService } from './services/pickup-point-service.js';
+import type { PickupPointServicePort } from './services/pickup-point-service.js';
 import { parseFounderAllowlist, RoleResolver } from './services/role-resolver.js';
 import type { SellerMembershipRepositoryPort } from './services/role-resolver.js';
 import { SellerAdminService } from './services/seller-admin-service.js';
@@ -60,13 +66,14 @@ function isValidationError(error: unknown): error is FastifyError {
   return typeof error === 'object' && error !== null && 'validation' in error;
 }
 
-const PUBLIC_PATHS = ['/healthz', '/readyz'] as const;
+const PUBLIC_PATHS = ['/healthz', '/readyz', '/v1/pickup-points'] as const;
 
 export interface BuildAppOptions {
   identityProvider?: IdentityProviderPort;
   sellerMembership?: SellerMembershipRepositoryPort;
   auditWriter?: AuditWriterPort;
   sellerAdminService?: SellerAdminServicePort;
+  pickupPointService?: PickupPointServicePort;
 }
 
 function createIdentityProvider(env: Env): IdentityProviderPort {
@@ -142,12 +149,10 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   const pool = createDbPool(env.DATABASE_URL);
   const db = createDb(pool);
 
+  const sellerMembership = options.sellerMembership ?? new PostgresSellerMembershipRepository(db);
   app.decorate(
     'roleResolver',
-    new RoleResolver(
-      options.sellerMembership ?? new PostgresSellerMembershipRepository(db),
-      parseFounderAllowlist(env.FOUNDER_ALLOWLIST),
-    ),
+    new RoleResolver(sellerMembership, parseFounderAllowlist(env.FOUNDER_ALLOWLIST)),
   );
 
   const auditWriter = options.auditWriter ?? new PostgresAuditWriter(db);
@@ -157,6 +162,16 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
     'sellerAdminService',
     options.sellerAdminService ??
       new SellerAdminService(new SellerAdminRepository(db), auditWriter),
+  );
+
+  app.decorate(
+    'pickupPointService',
+    options.pickupPointService ??
+      new PickupPointService(
+        new PickupPointRepository(db),
+        auditWriter,
+        new PostgresSellerMembershipRepository(db),
+      ),
   );
 
   app.decorate('healthService', new HealthService(new HealthRepository(pool)));
@@ -171,7 +186,10 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   });
 
   await app.register(healthRoutes);
+  await app.register(pickupPointRoutes, { prefix: '/v1' });
+  await app.register(sellerPickupPointRoutes, { prefix: '/v1/seller' });
   await app.register(adminSellerRoutes, { prefix: '/v1/admin' });
+  await app.register(adminPickupPointRoutes, { prefix: '/v1/admin' });
 
   return app;
 }
