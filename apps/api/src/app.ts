@@ -10,9 +10,11 @@ import {
 } from 'fastify-type-provider-zod';
 
 import { AppError } from '@justfishd/contracts';
+import { PHOTO_MAX_BYTES, PHOTO_MIME_TYPES } from '@justfishd/domain';
 
 import { ClerkIdentityProvider } from './adapters/clerk-identity-provider.js';
 import { FakeIdentityProvider } from './adapters/fake-identity-provider.js';
+import { FakeStorageProvider } from './adapters/fake-storage-provider.js';
 import { PostgresAuditWriter } from './adapters/postgres-audit-writer.js';
 import { createDb, createDbPool } from './db/client.js';
 import type { Env } from './env.js';
@@ -21,6 +23,7 @@ import { generateRequestId, isValidRequestId } from './lib/request-id.js';
 import { registerAuth } from './plugins/auth.js';
 import type { AuditWriterPort } from './ports/audit-writer.js';
 import type { IdentityProviderPort } from './ports/identity-provider.js';
+import type { StorageProviderPort } from './ports/storage-provider.js';
 import { HealthRepository } from './repositories/health-repository.js';
 import { PickupPointRepository } from './repositories/pickup-point-repository.js';
 import { SellerAdminRepository } from './repositories/seller-admin-repository.js';
@@ -30,7 +33,10 @@ import { adminSellerRoutes } from './routes/admin-sellers.js';
 import { healthRoutes } from './routes/health.js';
 import { pickupPointRoutes } from './routes/pickup-points.js';
 import { sellerPickupPointRoutes } from './routes/seller-pickup-points.js';
+import { uploadRoutes } from './routes/uploads.js';
 import { HealthService } from './services/health-service.js';
+import { PhotoUploadService } from './services/photo-upload-service.js';
+import type { PhotoUploadServicePort } from './services/photo-upload-service.js';
 import { PickupPointService } from './services/pickup-point-service.js';
 import type { PickupPointServicePort } from './services/pickup-point-service.js';
 import { parseFounderAllowlist, RoleResolver } from './services/role-resolver.js';
@@ -72,8 +78,10 @@ export interface BuildAppOptions {
   identityProvider?: IdentityProviderPort;
   sellerMembership?: SellerMembershipRepositoryPort;
   auditWriter?: AuditWriterPort;
+  storageProvider?: StorageProviderPort;
   sellerAdminService?: SellerAdminServicePort;
   pickupPointService?: PickupPointServicePort;
+  photoUploadService?: PhotoUploadServicePort;
 }
 
 function createIdentityProvider(env: Env): IdentityProviderPort {
@@ -128,6 +136,32 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
       return;
     }
 
+    // Content-type-parser failures (oversized raw photo bodies, unsupported
+    // media types, malformed JSON) surface as typed client errors instead of
+    // a 500; the parser's own status code is preserved.
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      typeof error.code === 'string' &&
+      error.code.startsWith('FST_ERR_CTP_')
+    ) {
+      const statusCode =
+        'statusCode' in error && typeof error.statusCode === 'number' ? error.statusCode : 400;
+      const message =
+        statusCode === 415
+          ? 'Unsupported media type'
+          : statusCode === 413
+            ? 'Request body too large'
+            : 'Invalid request body';
+      reply.status(statusCode).send({
+        code: 'VALIDATION_FAILED',
+        message,
+        requestId: request.id,
+      });
+      return;
+    }
+
     request.log.error({ err: error }, 'unhandled error');
     reply.status(500).send({
       code: 'INTERNAL',
@@ -145,6 +179,19 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   });
 
   registerAuth(app, { identityProvider, publicPaths: PUBLIC_PATHS });
+
+  // Photo uploads arrive as raw image bodies (no multipart dependency — rule
+  // 11). A small slack above the domain cap so the service owns the exact
+  // limit; the parser rejects anything beyond it with a 413.
+  for (const mime of PHOTO_MIME_TYPES) {
+    app.addContentTypeParser(
+      mime,
+      { parseAs: 'buffer', bodyLimit: PHOTO_MAX_BYTES + 1024 },
+      (_request, body, done) => {
+        done(null, body);
+      },
+    );
+  }
 
   const pool = createDbPool(env.DATABASE_URL);
   const db = createDb(pool);
@@ -174,6 +221,12 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
       ),
   );
 
+  app.decorate(
+    'photoUploadService',
+    options.photoUploadService ??
+      new PhotoUploadService(options.storageProvider ?? new FakeStorageProvider()),
+  );
+
   app.decorate('healthService', new HealthService(new HealthRepository(pool)));
   app.addHook('onClose', async () => {
     await pool.end();
@@ -188,6 +241,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   await app.register(healthRoutes);
   await app.register(pickupPointRoutes, { prefix: '/v1' });
   await app.register(sellerPickupPointRoutes, { prefix: '/v1/seller' });
+  await app.register(uploadRoutes, { prefix: '/v1/seller' });
   await app.register(adminSellerRoutes, { prefix: '/v1/admin' });
   await app.register(adminPickupPointRoutes, { prefix: '/v1/admin' });
 
