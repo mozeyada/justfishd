@@ -11,8 +11,29 @@ export type {
   SellerPrimaryMethod,
   SellerStatus,
 } from './seller.js';
-export { SELLER_DOCUMENT_KINDS, isDocumentExpired } from './documents.js';
-export type { SellerDocumentKind } from './documents.js';
+export {
+  DOCUMENT_MAX_BYTES,
+  DOCUMENT_MIME_TYPES,
+  SELLER_DOCUMENT_KINDS,
+  isAllowedDocumentMime,
+  isDocumentExpired,
+} from './documents.js';
+export type { DocumentMimeType, SellerDocumentKind } from './documents.js';
+export {
+  DOCUMENT_EXPIRY_STATUSES,
+  EXPIRY_ALERT_DAYS,
+  PUBLISH_BLOCKER_CODES,
+  REQUIRED_PUBLISH_DOCUMENT_KINDS,
+  classifyDocumentExpiry,
+  evaluatePublishEligibility,
+} from './publish-eligibility.js';
+export type {
+  DocumentExpiryStatus,
+  PublishBlocker,
+  PublishBlockerCode,
+  PublishEligibilityInput,
+  PublishEligibilityResult,
+} from './publish-eligibility.js';
 export { PICKUP_POINT_STATUSES, canTransitionPickupPoint } from './pickup-point.js';
 export type { PickupPointStatus } from './pickup-point.js';
 export { LISTING_STATUSES, canTransitionListing } from './listing.js';
