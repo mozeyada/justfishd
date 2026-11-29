@@ -1,4 +1,9 @@
-import type { SellerDocumentKind, SellerPrimaryMethod, SellerStatus } from '@justfishd/domain';
+import type {
+  PickupPointStatus,
+  SellerDocumentKind,
+  SellerPrimaryMethod,
+  SellerStatus,
+} from '@justfishd/domain';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -35,11 +40,17 @@ const SELLER_DOCUMENT_KINDS = [
   'safe_food_accreditation',
   'pickup_permission',
 ] as const satisfies readonly SellerDocumentKind[];
+const PICKUP_POINT_STATUSES = [
+  'proposed',
+  'approved',
+  'inactive',
+] as const satisfies readonly PickupPointStatus[];
 
 export const userStatus = pgEnum('user_status', ['active', 'paused']);
 export const sellerStatus = pgEnum('seller_status', SELLER_STATUSES);
 export const sellerPrimaryMethod = pgEnum('seller_primary_method', SELLER_PRIMARY_METHODS);
 export const sellerDocumentKind = pgEnum('seller_document_kind', SELLER_DOCUMENT_KINDS);
+export const pickupPointStatus = pgEnum('pickup_point_status', PICKUP_POINT_STATUSES);
 
 export const users = pgTable('users', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -152,6 +163,68 @@ export const sellerDocuments = pgTable(
     index('seller_documents_seller_account_id_idx').on(table.sellerAccountId),
     index('seller_documents_vessel_id_idx').on(table.vesselId),
     check('seller_documents_size_bytes_non_negative', sql`${table.sizeBytes} >= 0`),
+  ],
+);
+
+export const pickupPoints = pgTable(
+  'pickup_points',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    name: text('name').notNull(),
+    address: text('address').notNull(),
+    status: pickupPointStatus('status').notNull().default('proposed'),
+    proposedBySellerAccountId: uuid('proposed_by_seller_account_id')
+      .notNull()
+      .references(() => sellerAccounts.id),
+    // Founder-recorded permission evidence (TB.3), set on approval.
+    permissionEvidence: text('permission_evidence'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('pickup_points_proposed_by_seller_account_id_idx').on(table.proposedBySellerAccountId),
+    check(
+      'pickup_points_name_bounds',
+      sql`char_length(${table.name}) BETWEEN 1 AND 120`,
+    ),
+    check(
+      'pickup_points_address_bounds',
+      sql`char_length(${table.address}) BETWEEN 1 AND 240`,
+    ),
+    check(
+      'pickup_points_permission_evidence_bounds',
+      sql`${table.permissionEvidence} IS NULL OR char_length(${table.permissionEvidence}) <= 1000`,
+    ),
+  ],
+);
+
+export const sellerPickupPoints = pgTable(
+  'seller_pickup_points',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    sellerAccountId: uuid('seller_account_id')
+      .notNull()
+      .references(() => sellerAccounts.id),
+    pickupPointId: uuid('pickup_point_id')
+      .notNull()
+      .references(() => pickupPoints.id),
+    permissionConfirmedAt: timestamp('permission_confirmed_at', { withTimezone: true }).notNull(),
+    confirmedBy: text('confirmed_by').notNull(),
+    evidenceNote: text('evidence_note'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('seller_pickup_points_seller_account_id_idx').on(table.sellerAccountId),
+    index('seller_pickup_points_pickup_point_id_idx').on(table.pickupPointId),
+    uniqueIndex('seller_pickup_points_seller_point_unique').on(
+      table.sellerAccountId,
+      table.pickupPointId,
+    ),
+    check(
+      'seller_pickup_points_evidence_note_bounds',
+      sql`${table.evidenceNote} IS NULL OR char_length(${table.evidenceNote}) <= 1000`,
+    ),
   ],
 );
 

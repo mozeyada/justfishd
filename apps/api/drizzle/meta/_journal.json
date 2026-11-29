@@ -15,6 +15,13 @@
       "when": 1795878729077,
       "tag": "0001_awesome_falcon",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795945332404,
+      "tag": "0002_organic_red_skull",
+      "breakpoints": true
     }
   ]
 }
