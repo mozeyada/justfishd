@@ -3,11 +3,14 @@ export {
   SELLER_PRIMARY_METHODS,
   SELLER_STATUSES,
   canTransitionSeller,
+  evaluateLateCancellation,
   parseCancellationPolicy,
 } from './seller.js';
 export type {
   CancellationPolicy,
   CancellationPolicyParseResult,
+  LateCancellationEvaluation,
+  LateCancellationInput,
   SellerPrimaryMethod,
   SellerStatus,
 } from './seller.js';

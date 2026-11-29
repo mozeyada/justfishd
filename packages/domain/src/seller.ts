@@ -53,3 +53,24 @@ export function parseCancellationPolicy(
   }
   return { ok: true, value: { cancelCutoffHours: cutoffHours, cancelPenaltyCents: penaltyCents } };
 }
+
+export interface LateCancellationInput {
+  readonly policy: CancellationPolicy;
+  readonly pickupWindowStart: Date;
+  readonly cancelledAt: Date;
+}
+
+export interface LateCancellationEvaluation {
+  readonly isLate: boolean;
+  readonly penaltyCents: bigint;
+}
+
+// D-LC boundary convention: free exactly at the cutoff instant, late strictly
+// after it ("free of charge up to 24 hours before the pickup window starts").
+export function evaluateLateCancellation(input: LateCancellationInput): LateCancellationEvaluation {
+  const cutoffInstant = new Date(
+    input.pickupWindowStart.getTime() - input.policy.cancelCutoffHours * 3_600_000,
+  );
+  const isLate = input.cancelledAt.getTime() > cutoffInstant.getTime();
+  return { isLate, penaltyCents: isLate ? input.policy.cancelPenaltyCents : 0n };
+}
