@@ -42,7 +42,15 @@ export { PICKUP_POINT_STATUSES, canTransitionPickupPoint } from './pickup-point.
 export type { PickupPointStatus } from './pickup-point.js';
 export { LISTING_STATUSES, canTransitionListing } from './listing.js';
 export type { ListingStatus } from './listing.js';
-export { PHOTO_MAX_BYTES, PHOTO_MIME_TYPES, isAllowedPhotoMime } from './photo.js';
+export {
+  PHOTO_JPEG_QUALITY,
+  PHOTO_MAX_BYTES,
+  PHOTO_MIN_EDGE_PX,
+  PHOTO_MIME_TYPES,
+  PHOTO_RESIZE_MAX_EDGE_PX,
+  isAllowedPhotoMime,
+  isPhotoTooSmall,
+} from './photo.js';
 export type { PhotoMimeType } from './photo.js';
 export { ROLES } from './roles.js';
 export type { Role } from './roles.js';
