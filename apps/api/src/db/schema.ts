@@ -1,4 +1,5 @@
 import type {
+  ListingStatus,
   PickupPointStatus,
   SellerDocumentKind,
   SellerPrimaryMethod,
@@ -45,12 +46,19 @@ const PICKUP_POINT_STATUSES = [
   'approved',
   'inactive',
 ] as const satisfies readonly PickupPointStatus[];
+const LISTING_STATUSES = [
+  'draft',
+  'published',
+  'closed',
+  'cancelled',
+] as const satisfies readonly ListingStatus[];
 
 export const userStatus = pgEnum('user_status', ['active', 'paused']);
 export const sellerStatus = pgEnum('seller_status', SELLER_STATUSES);
 export const sellerPrimaryMethod = pgEnum('seller_primary_method', SELLER_PRIMARY_METHODS);
 export const sellerDocumentKind = pgEnum('seller_document_kind', SELLER_DOCUMENT_KINDS);
 export const pickupPointStatus = pgEnum('pickup_point_status', PICKUP_POINT_STATUSES);
+export const listingStatus = pgEnum('listing_status', LISTING_STATUSES);
 
 export const users = pgTable('users', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -219,6 +227,109 @@ export const sellerPickupPoints = pgTable(
       'seller_pickup_points_evidence_note_bounds',
       sql`${table.evidenceNote} IS NULL OR char_length(${table.evidenceNote}) <= 1000`,
     ),
+  ],
+);
+
+export const species = pgTable(
+  'species',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    name: text('name').notNull(),
+    active: boolean('active').notNull(),
+    handlingNote: text('handling_note'),
+    cookingTip: text('cooking_tip'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('species_name_unique').on(table.name),
+    check('species_name_bounds', sql`char_length(${table.name}) BETWEEN 1 AND 120`),
+    check(
+      'species_handling_note_bounds',
+      sql`${table.handlingNote} IS NULL OR char_length(${table.handlingNote}) <= 280`,
+    ),
+    check(
+      'species_cooking_tip_bounds',
+      sql`${table.cookingTip} IS NULL OR char_length(${table.cookingTip}) <= 280`,
+    ),
+  ],
+);
+
+// §5.1. Display columns are snapshots taken at creation so published
+// catalogues keep showing what the buyer saw; delivery_zone_id is defined
+// now (P1) but has no FK until the delivery_zones table ships.
+export const listings = pgTable(
+  'listings',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    sellerAccountId: uuid('seller_account_id')
+      .notNull()
+      .references(() => sellerAccounts.id),
+    vesselId: uuid('vessel_id')
+      .notNull()
+      .references(() => vessels.id),
+    speciesId: uuid('species_id')
+      .notNull()
+      .references(() => species.id),
+    pickupPointId: uuid('pickup_point_id')
+      .notNull()
+      .references(() => pickupPoints.id),
+    status: listingStatus('status').notNull().default('draft'),
+    totalGrams: integer('total_grams').notNull(),
+    availableGrams: integer('available_grams').notNull(),
+    minGrams: integer('min_grams').notNull(),
+    pricePerKgCents: bigint('price_per_kg_cents', { mode: 'bigint' }).notNull(),
+    caughtAt: timestamp('caught_at', { withTimezone: true }).notNull(),
+    method: sellerPrimaryMethod('method').notNull(),
+    port: text('port'),
+    area: text('area').notNull(),
+    sizeNote: text('size_note'),
+    photoKey: text('photo_key').notNull(),
+    pickupWindowStart: timestamp('pickup_window_start', { withTimezone: true }).notNull(),
+    pickupWindowEnd: timestamp('pickup_window_end', { withTimezone: true }).notNull(),
+    displaySellerName: text('display_seller_name').notNull(),
+    displayBoatName: text('display_boat_name'),
+    displaySpeciesName: text('display_species_name').notNull(),
+    displayPickupPointName: text('display_pickup_point_name').notNull(),
+    displayPickupPointAddress: text('display_pickup_point_address').notNull(),
+    // Pilot-excluded (D-02b); post-pilot share listings allow a null species
+    // when set. Never accepted from clients.
+    isShare: boolean('is_share').notNull().default(false),
+    deliveryZoneId: uuid('delivery_zone_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('listings_seller_account_id_idx').on(table.sellerAccountId),
+    index('listings_public_feed_idx').on(table.status, table.createdAt, table.id),
+    check(
+      'listings_total_grams_bounds',
+      sql`${table.totalGrams} >= 100 AND ${table.totalGrams} % 100 = 0`,
+    ),
+    check(
+      'listings_available_grams_bounds',
+      sql`${table.availableGrams} >= 0 AND ${table.availableGrams} <= ${table.totalGrams}`,
+    ),
+    check(
+      'listings_min_grams_bounds',
+      sql`${table.minGrams} >= 100 AND ${table.minGrams} % 100 = 0 AND ${table.minGrams} <= ${table.totalGrams}`,
+    ),
+    check('listings_price_bounds', sql`${table.pricePerKgCents} > 0`),
+    check(
+      'listings_size_note_bounds',
+      sql`${table.sizeNote} IS NULL OR char_length(${table.sizeNote}) <= 60`,
+    ),
+    check('listings_area_bounds', sql`char_length(${table.area}) BETWEEN 1 AND 120`),
+    check(
+      'listings_port_bounds',
+      sql`${table.port} IS NULL OR char_length(${table.port}) BETWEEN 1 AND 120`,
+    ),
+    check('listings_photo_key_bounds', sql`char_length(${table.photoKey}) BETWEEN 1 AND 200`),
+    check(
+      'listings_pickup_window_bounds',
+      sql`${table.pickupWindowEnd} > ${table.pickupWindowStart}`,
+    ),
+    check('listings_species_or_share', sql`${table.speciesId} IS NOT NULL OR ${table.isShare}`),
   ],
 );
 
