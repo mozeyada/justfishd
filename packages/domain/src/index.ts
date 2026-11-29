@@ -13,5 +13,7 @@ export type {
 } from './seller.js';
 export { SELLER_DOCUMENT_KINDS, isDocumentExpired } from './documents.js';
 export type { SellerDocumentKind } from './documents.js';
+export { PICKUP_POINT_STATUSES, canTransitionPickupPoint } from './pickup-point.js';
+export type { PickupPointStatus } from './pickup-point.js';
 export { ROLES } from './roles.js';
 export type { Role } from './roles.js';
