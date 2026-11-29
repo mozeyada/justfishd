@@ -6,7 +6,10 @@ export type AuditAction =
   | 'seller_approved'
   | 'seller_rejected'
   | 'seller_paused'
-  | 'seller_resumed';
+  | 'seller_resumed'
+  | 'pickup_point_approved'
+  | 'pickup_point_deactivated'
+  | 'pickup_point_linked';
 
 // Mirrors the audit_log columns (TECH-DESIGN §5.1) plus `target`, the route
 // the actor tried to reach.

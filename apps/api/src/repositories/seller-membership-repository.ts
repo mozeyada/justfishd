@@ -18,4 +18,15 @@ export class PostgresSellerMembershipRepository implements SellerMembershipRepos
       .limit(1);
     return rows.length > 0;
   }
+
+  async getSellerAccountIdByUser(userId: string): Promise<string | undefined> {
+    const rows = await this.db
+      .select({ sellerAccountId: sellerMembers.sellerAccountId })
+      .from(sellerMembers)
+      .innerJoin(sellerAccounts, eq(sellerMembers.sellerAccountId, sellerAccounts.id))
+      .innerJoin(users, eq(sellerMembers.userId, users.id))
+      .where(and(eq(users.authSubject, userId), eq(sellerAccounts.status, 'approved')))
+      .limit(1);
+    return rows[0]?.sellerAccountId;
+  }
 }
