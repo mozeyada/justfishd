@@ -29,6 +29,13 @@
       "when": 1795949893114,
       "tag": "0003_open_old_lace",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795953425208,
+      "tag": "0004_species_symbol",
+      "breakpoints": true
     }
   ]
 }

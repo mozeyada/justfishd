@@ -236,6 +236,9 @@ export const species = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     name: text('name').notNull(),
     active: boolean('active').notNull(),
+    // Fishery symbol from the vessel permitted-symbol list (TB.5 publish
+    // gate). Null until the founder records it; null never passes the gate.
+    symbol: text('symbol'),
     handlingNote: text('handling_note'),
     cookingTip: text('cooking_tip'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -244,6 +247,10 @@ export const species = pgTable(
   (table) => [
     uniqueIndex('species_name_unique').on(table.name),
     check('species_name_bounds', sql`char_length(${table.name}) BETWEEN 1 AND 120`),
+    check(
+      'species_symbol_bounds',
+      sql`${table.symbol} IS NULL OR char_length(${table.symbol}) BETWEEN 1 AND 8`,
+    ),
     check(
       'species_handling_note_bounds',
       sql`${table.handlingNote} IS NULL OR char_length(${table.handlingNote}) <= 280`,

@@ -1,0 +1,2 @@
+ALTER TABLE "species" ADD COLUMN "symbol" text;--> statement-breakpoint
+ALTER TABLE "species" ADD CONSTRAINT "species_symbol_bounds" CHECK ("species"."symbol" IS NULL OR char_length("species"."symbol") BETWEEN 1 AND 8);
