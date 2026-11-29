@@ -345,6 +345,40 @@ describeWithDb('ListingRepository (real Postgres)', () => {
     await expect(repo.getPublishedDetail(draft.id)).resolves.toBeUndefined();
   });
 
+  it('returns the photo key of a published listing only', async () => {
+    const seller = await seedSeller();
+    const species = await seedSpecies();
+    const vessel = await seedVessel(seller.id);
+    const point = await seedPoint(seller.id);
+    const photoKey = `listings/${randomUUID()}.jpg`;
+
+    const published = await repo.create({
+      sellerAccountId: seller.id,
+      vesselId: vessel.id,
+      speciesId: species.id,
+      pickupPointId: point.id,
+      content: content({ photoKey }),
+      display: displayCtx(),
+    });
+    await db
+      .update(schema.listings)
+      .set({ status: 'published' })
+      .where(eq(schema.listings.id, published.id));
+
+    await expect(repo.getPublishedPhotoKey(published.id)).resolves.toBe(photoKey);
+
+    const draft = await repo.create({
+      sellerAccountId: seller.id,
+      vesselId: vessel.id,
+      speciesId: species.id,
+      pickupPointId: point.id,
+      content: content(),
+      display: displayCtx(),
+    });
+    await expect(repo.getPublishedPhotoKey(draft.id)).resolves.toBeUndefined();
+    await expect(repo.getPublishedPhotoKey(randomUUID())).resolves.toBeUndefined();
+  });
+
   it('updates draft content conditionally and resets available grams', async () => {
     const seller = await seedSeller();
     const species = await seedSpecies();

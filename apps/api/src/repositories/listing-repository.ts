@@ -265,6 +265,15 @@ export class ListingRepository {
     return rows[0];
   }
 
+  async getPublishedPhotoKey(id: string): Promise<string | undefined> {
+    const rows = await this.db
+      .select({ photoKey: listings.photoKey })
+      .from(listings)
+      .where(and(eq(listings.id, id), eq(listings.status, 'published')))
+      .limit(1);
+    return rows[0]?.photoKey;
+  }
+
   // Draft-only content edit: the conditional status pin makes concurrent
   // publish/edit races fail one side. References move with the content;
   // available grams reset to the new total (drafts carry no reservations).

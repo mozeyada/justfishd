@@ -55,6 +55,7 @@ import type { DocumentUploadServicePort } from './services/document-upload-servi
 import { HealthService } from './services/health-service.js';
 import { ListingService } from './services/listing-service.js';
 import type { ListingServicePort } from './services/listing-service.js';
+import { PhotoProcessingService } from './services/photo-processing-service.js';
 import { PhotoUploadService } from './services/photo-upload-service.js';
 import type { PhotoUploadServicePort } from './services/photo-upload-service.js';
 import { PickupPointService } from './services/pickup-point-service.js';
@@ -107,6 +108,7 @@ const PUBLIC_PATHS = [
   '/v1/species',
   '/v1/listings',
   '/v1/listings/:listingId',
+  '/v1/listings/:listingId/photo',
 ] as const;
 
 export interface BuildAppOptions {
@@ -280,7 +282,10 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   app.decorate(
     'photoUploadService',
     options.photoUploadService ??
-      new PhotoUploadService(options.storageProvider ?? new FakeStorageProvider()),
+      new PhotoUploadService(
+        options.storageProvider ?? new FakeStorageProvider(),
+        new PhotoProcessingService(),
+      ),
   );
 
   app.decorate(
@@ -291,6 +296,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
         auditWriter,
         new PostgresSellerMembershipRepository(db),
         new SellerDocumentRepository(db),
+        options.storageProvider ?? new FakeStorageProvider(),
       ),
   );
 

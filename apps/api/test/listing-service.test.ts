@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AppError, type ListingBody } from '@justfishd/contracts';
 
 import { FakeAuditWriter } from '../src/adapters/fake-audit-writer.js';
+import { FakeStorageProvider } from '../src/adapters/fake-storage-provider.js';
 import type { AuditWriterPort } from '../src/ports/audit-writer.js';
 import type {
   ListingDisplayContext,
@@ -245,6 +246,12 @@ function memoryRepo(listings: ListingRow[] = []): MemoryListingRepo {
         cookingTip: detail?.cookingTip ?? null,
       });
     },
+    getPublishedPhotoKey(id) {
+      const row = this.listings.find(
+        (candidate) => candidate.id === id && candidate.status === 'published',
+      );
+      return Promise.resolve(row?.photoKey);
+    },
     updateContent(
       id,
       sellerAccountId,
@@ -309,7 +316,7 @@ function service(
   audit: AuditWriterPort = new FakeAuditWriter(),
   documents: SellerDocumentRepositoryPort = currentDocuments(),
 ): ListingService {
-  return new ListingService(repo, audit, samMembership, documents);
+  return new ListingService(repo, audit, samMembership, documents, new FakeStorageProvider());
 }
 
 function expectAppError(promise: Promise<unknown>, code: string): Promise<void> {
@@ -769,6 +776,25 @@ describe('ListingService public feed', () => {
         limit: 10,
       }),
       'VALIDATION_FAILED',
+    );
+  });
+
+  it('signs the photo of a published listing with a 15-minute TTL', async () => {
+    const svc = service(memoryRepo([listingRow({ status: 'published' })]));
+
+    const url = await svc.getPublicPhotoUrl(LISTING_ID);
+
+    expect(url).toBe('https://storage.invalid/listings/abc.jpg?ttl=900');
+  });
+
+  it('returns NOT_FOUND for draft and unknown listings', async () => {
+    const draft = listingRow({ status: 'draft' });
+    const svc = service(memoryRepo([draft]));
+
+    await expectAppError(svc.getPublicPhotoUrl(draft.id), 'NOT_FOUND');
+    await expectAppError(
+      svc.getPublicPhotoUrl('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+      'NOT_FOUND',
     );
   });
 });

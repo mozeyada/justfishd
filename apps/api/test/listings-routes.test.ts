@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { listingSummarySchema, type ListingBody } from '@justfishd/contracts';
 
 import { FakeAuditWriter } from '../src/adapters/fake-audit-writer.js';
+import { FakeStorageProvider } from '../src/adapters/fake-storage-provider.js';
 import { buildApp } from '../src/app.js';
 import type { Env } from '../src/env.js';
 import type {
@@ -212,6 +213,12 @@ function memoryRepo(listings: ListingRow[] = []): MemoryListingRepo {
         cookingTip: detail?.cookingTip ?? null,
       });
     },
+    getPublishedPhotoKey(id) {
+      const row = this.listings.find(
+        (candidate) => candidate.id === id && candidate.status === 'published',
+      );
+      return Promise.resolve(row?.photoKey);
+    },
     updateContent(
       id,
       sellerAccountId,
@@ -274,8 +281,10 @@ function memoryRepo(listings: ListingRow[] = []): MemoryListingRepo {
 async function buildListingsApp(repo: MemoryListingRepo): Promise<{
   app: Awaited<ReturnType<typeof buildApp>>;
   audit: FakeAuditWriter;
+  storage: FakeStorageProvider;
 }> {
   const audit = new FakeAuditWriter();
+  const storage = new FakeStorageProvider();
   const documents: SellerDocumentRepositoryPort = {
     listBySeller: () =>
       Promise.resolve([
@@ -287,9 +296,9 @@ async function buildListingsApp(repo: MemoryListingRepo): Promise<{
   const app = await buildApp(env, {
     sellerMembership: samMembership,
     auditWriter: audit,
-    listingService: new ListingService(repo, audit, samMembership, documents),
+    listingService: new ListingService(repo, audit, samMembership, documents, storage),
   });
-  return { app, audit };
+  return { app, audit, storage };
 }
 
 describe('public listing routes', () => {
@@ -356,6 +365,38 @@ describe('public listing routes', () => {
 
     expect(res.statusCode).toBe(400);
     expect(res.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    await app.close();
+  });
+
+  it('redirects the photo route to a short-lived signed URL without auth', async () => {
+    const repo = memoryRepo([listingRow({ status: 'published' })]);
+    const { app, storage } = await buildListingsApp(repo);
+    await storage.putObject('listings/abc.jpg', new Uint8Array(3).fill(1), 'image/jpeg');
+
+    const res = await app.inject({ method: 'GET', url: `/v1/listings/${LISTING_ID}/photo` });
+
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe('https://storage.invalid/listings/abc.jpg?ttl=900');
+    expect(res.headers['cache-control']).toBe('private, max-age=300');
+
+    await app.close();
+  });
+
+  it('returns 404 for the photo of a draft or unknown listing', async () => {
+    const repo = memoryRepo([listingRow({ status: 'draft' })]);
+    const { app } = await buildListingsApp(repo);
+
+    const draft = await app.inject({ method: 'GET', url: `/v1/listings/${LISTING_ID}/photo` });
+    expect(draft.statusCode).toBe(404);
+    expect(draft.json()).toMatchObject({ code: 'NOT_FOUND' });
+
+    const unknown = await app.inject({
+      method: 'GET',
+      url: '/v1/listings/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/photo',
+    });
+    expect(unknown.statusCode).toBe(404);
+    expect(unknown.json()).toMatchObject({ code: 'NOT_FOUND' });
 
     await app.close();
   });

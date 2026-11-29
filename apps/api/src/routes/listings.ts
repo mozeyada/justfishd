@@ -1,3 +1,4 @@
+import { PHOTO_CACHE_MAX_AGE_SECONDS } from '@justfishd/domain';
 import {
   errorEnvelopeSchema,
   listingIdParamsSchema,
@@ -16,7 +17,7 @@ declare module 'fastify' {
 }
 
 // Public catalogue (TECH-DESIGN §6.2): published listings with remaining
-// stock only, no auth. Photos are served separately (TB.7).
+// stock only, no auth.
 export function listingRoutes(app: AppInstance): void {
   app.get(
     '/listings',
@@ -46,5 +47,26 @@ export function listingRoutes(app: AppInstance): void {
       },
     },
     (request) => app.listingService.getPublic(request.params.listingId),
+  );
+
+  // V-PHOTO (D-07): 302 to a short-lived signed URL; the browser caches the
+  // redirect briefly but re-validates because the URL itself expires.
+  app.get(
+    '/listings/:listingId/photo',
+    {
+      schema: {
+        params: listingIdParamsSchema,
+        response: {
+          400: errorEnvelopeSchema,
+          404: errorEnvelopeSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const url = await app.listingService.getPublicPhotoUrl(request.params.listingId);
+      return reply
+        .header('Cache-Control', `private, max-age=${PHOTO_CACHE_MAX_AGE_SECONDS}`)
+        .redirect(url);
+    },
   );
 }

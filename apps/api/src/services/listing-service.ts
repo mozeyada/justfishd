@@ -1,4 +1,4 @@
-import { evaluatePublishEligibility } from '@justfishd/domain';
+import { evaluatePublishEligibility, PHOTO_SIGNED_URL_TTL_SECONDS } from '@justfishd/domain';
 import type { ListingStatus, Role, SellerDocumentKind } from '@justfishd/domain';
 import {
   AppError,
@@ -12,6 +12,7 @@ import {
 } from '@justfishd/contracts';
 
 import type { AuditAction, AuditWriterPort } from '../ports/audit-writer.js';
+import type { StorageProviderPort } from '../ports/storage-provider.js';
 import type {
   ListingDisplayContext,
   ListingPublishContext,
@@ -65,6 +66,7 @@ export interface ListingRepositoryPort {
   }): Promise<{ listings: ListingRow[]; hasMore: boolean }>;
   getOwnedById(id: string, sellerAccountId: string): Promise<ListingRow | undefined>;
   getPublishedDetail(id: string): Promise<PublicListingDetailRow | undefined>;
+  getPublishedPhotoKey(id: string): Promise<string | undefined>;
   getPublishContext(
     listingId: string,
     sellerAccountId: string,
@@ -139,6 +141,7 @@ export interface ListingServicePort {
     limit: number;
   }): Promise<PublicListingListResponse>;
   getPublic(listingId: string): Promise<PublicListingDetail>;
+  getPublicPhotoUrl(listingId: string): Promise<string>;
 }
 
 function encodeCursor(row: ListingRow): string {
@@ -220,6 +223,7 @@ export class ListingService implements ListingServicePort {
     private readonly auditWriter: AuditWriterPort,
     private readonly membership: SellerAccountResolverPort,
     private readonly documents: SellerDocumentRepositoryPort,
+    private readonly storage: StorageProviderPort,
   ) {}
 
   async create(userId: string, body: ListingBody): Promise<ListingSummary> {
@@ -478,6 +482,16 @@ export class ListingService implements ListingServicePort {
       cookingTip: detail.cookingTip,
       bio: detail.bio,
     };
+  }
+
+  async getPublicPhotoUrl(listingId: string): Promise<string> {
+    // Only published listings expose photos; drafts and unknown ids are the
+    // same 404 so photo presence never leaks listing state (TECH-DESIGN §9).
+    const photoKey = await this.repository.getPublishedPhotoKey(listingId);
+    if (photoKey === undefined) {
+      throw new AppError('NOT_FOUND', 'Listing not found');
+    }
+    return this.storage.signedGetUrl(photoKey, PHOTO_SIGNED_URL_TTL_SECONDS);
   }
 
   private async transition(

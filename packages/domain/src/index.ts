@@ -43,11 +43,13 @@ export type { PickupPointStatus } from './pickup-point.js';
 export { LISTING_STATUSES, canTransitionListing } from './listing.js';
 export type { ListingStatus } from './listing.js';
 export {
+  PHOTO_CACHE_MAX_AGE_SECONDS,
   PHOTO_JPEG_QUALITY,
   PHOTO_MAX_BYTES,
   PHOTO_MIN_EDGE_PX,
   PHOTO_MIME_TYPES,
   PHOTO_RESIZE_MAX_EDGE_PX,
+  PHOTO_SIGNED_URL_TTL_SECONDS,
   isAllowedPhotoMime,
   isPhotoTooSmall,
 } from './photo.js';

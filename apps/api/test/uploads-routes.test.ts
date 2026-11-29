@@ -1,7 +1,8 @@
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
 import { photoUploadResponseSchema } from '@justfishd/contracts';
-import { PHOTO_MAX_BYTES } from '@justfishd/domain';
+import { PHOTO_MAX_BYTES, PHOTO_RESIZE_MAX_EDGE_PX } from '@justfishd/domain';
 
 import { FakeAuditWriter } from '../src/adapters/fake-audit-writer.js';
 import { FakeStorageProvider } from '../src/adapters/fake-storage-provider.js';
@@ -38,27 +39,99 @@ async function buildUploadsApp(): Promise<{
   return { app, storage };
 }
 
-function jpeg(bytes: number): Buffer {
+function garbage(bytes: number): Buffer {
   return Buffer.alloc(bytes, 7);
 }
 
+async function validJpeg(width: number, height: number): Promise<Buffer> {
+  return sharp({ create: { width, height, channels: 3, background: '#336699' } })
+    .jpeg()
+    .toBuffer();
+}
+
 describe('photo upload routes', () => {
-  it('stores an approved seller photo and returns the upload response', async () => {
+  it('stores an approved seller photo as a processed JPEG and returns the upload response', async () => {
     const { app, storage } = await buildUploadsApp();
 
     const res = await app.inject({
       method: 'POST',
       url: '/v1/seller/uploads/photos',
       headers: { ...seller, 'content-type': 'image/jpeg' },
-      payload: jpeg(2048),
+      payload: await validJpeg(1200, 800),
     });
 
     expect(res.statusCode).toBe(201);
     const body = photoUploadResponseSchema.parse(res.json());
     expect(body.mime).toBe('image/jpeg');
-    expect(body.sizeBytes).toBe(2048);
     expect(body.key).toMatch(/^listings\/[0-9a-f-]{36}\.jpg$/);
-    expect(storage.objects.get(body.key)?.bytes).toEqual(new Uint8Array(2048).fill(7));
+
+    const stored = storage.objects.get(body.key);
+    expect(stored).toBeDefined();
+    expect(stored?.mime).toBe('image/jpeg');
+    expect(stored?.bytes.byteLength).toBe(body.sizeBytes);
+    if (stored === undefined) {
+      throw new Error('expected a stored object');
+    }
+    const metadata = await sharp(Buffer.from(stored.bytes)).metadata();
+    expect(metadata.format).toBe('jpeg');
+    expect(metadata.width).toBe(1200);
+
+    await app.close();
+  });
+
+  it('resizes a photo beyond the 1600 px cap before storing it', async () => {
+    const { app, storage } = await buildUploadsApp();
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/uploads/photos',
+      headers: { ...seller, 'content-type': 'image/jpeg' },
+      payload: await validJpeg(3000, 2000),
+    });
+
+    expect(res.statusCode).toBe(201);
+    const body = photoUploadResponseSchema.parse(res.json());
+    const stored = storage.objects.get(body.key);
+    if (stored === undefined) {
+      throw new Error('expected a stored object');
+    }
+    const metadata = await sharp(Buffer.from(stored.bytes)).metadata();
+    expect(metadata.width).toBe(PHOTO_RESIZE_MAX_EDGE_PX);
+    expect(metadata.height).toBe(1067);
+
+    await app.close();
+  });
+
+  it('rejects undecodable photo bytes with INVALID_PHOTO', async () => {
+    const { app, storage } = await buildUploadsApp();
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/uploads/photos',
+      headers: { ...seller, 'content-type': 'image/jpeg' },
+      payload: garbage(100),
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: 'INVALID_PHOTO' });
+    expect(storage.objects.size).toBe(0);
+
+    await app.close();
+  });
+
+  it('rejects a photo below the 400 px minimum with INVALID_PHOTO', async () => {
+    const { app, storage } = await buildUploadsApp();
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/uploads/photos',
+      headers: { ...seller, 'content-type': 'image/jpeg' },
+      payload: await validJpeg(399, 399),
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: 'INVALID_PHOTO' });
+    expect(storage.objects.size).toBe(0);
 
     await app.close();
   });
@@ -70,7 +143,7 @@ describe('photo upload routes', () => {
       method: 'POST',
       url: '/v1/seller/uploads/photos',
       headers: { ...seller, 'content-type': 'image/heic' },
-      payload: jpeg(10),
+      payload: garbage(10),
     });
 
     expect(res.statusCode).toBe(400);
@@ -87,7 +160,7 @@ describe('photo upload routes', () => {
       method: 'POST',
       url: '/v1/seller/uploads/photos',
       headers: seller,
-      payload: jpeg(10),
+      payload: garbage(10),
     });
 
     expect(res.statusCode).toBe(400);
@@ -103,7 +176,7 @@ describe('photo upload routes', () => {
       method: 'POST',
       url: '/v1/seller/uploads/photos',
       headers: { ...seller, 'content-type': 'image/jpeg' },
-      payload: jpeg(PHOTO_MAX_BYTES + 1024 + 1),
+      payload: garbage(PHOTO_MAX_BYTES + 1024 + 1),
     });
 
     expect(res.statusCode).toBe(413);
@@ -119,7 +192,7 @@ describe('photo upload routes', () => {
       method: 'POST',
       url: '/v1/seller/uploads/photos',
       headers: { ...buyer, 'content-type': 'image/jpeg' },
-      payload: jpeg(10),
+      payload: garbage(10),
     });
     expect(buyerAttempt.statusCode).toBe(403);
     expect(buyerAttempt.json()).toMatchObject({ code: 'FORBIDDEN' });
@@ -128,7 +201,7 @@ describe('photo upload routes', () => {
       method: 'POST',
       url: '/v1/seller/uploads/photos',
       headers: { 'content-type': 'image/jpeg' },
-      payload: jpeg(10),
+      payload: garbage(10),
     });
     expect(anonymous.statusCode).toBe(401);
 
