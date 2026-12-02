@@ -112,7 +112,7 @@ Facts:
 4. **JPEG quality 80.** `jpeg([options])`: `quality` "integer 1-100", **default `80`** — matches V-PHOTO exactly; the pipeline sets `{ quality: 80 }` explicitly.
 5. **Input size check.** `metadata()` returns `width`/`height` ("EXIF orientation is not taken into consideration") for the <400 px longest-edge rejection, and `autoOrient.width/height` ("EXIF orientation is taken into consideration") — the orientation-aware pair is used for the V-PHOTO minimum.
 
-Implications: one sharp pipeline implements the whole V-PHOTO server-side transform (rotate → resize-inside 1600 no-enlarge → jpeg q80 → strip). New-dependency approval by Zeyada is part of the TB.7 PR review (rule 11).
+Implications: one sharp pipeline implements the whole V-PHOTO server-side transform (rotate → resize-inside 1600 no-enlarge → jpeg q80 → strip). **Approved by Zeyada on 2026-12-02** (rule-11 new-dependency approval, granted during the TB.7 PR review).
 
 ## V-CLERK — Clerk plan, price and MFA (Stage 0)
 
