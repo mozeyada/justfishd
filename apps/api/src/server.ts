@@ -27,4 +27,4 @@ process.on('SIGTERM', () => {
   void shutdown('SIGTERM');
 });
 
-await app.listen({ port: env.API_PORT, host: '0.0.0.0' });
+await app.listen({ port: env.PORT ?? env.API_PORT, host: '0.0.0.0' });
