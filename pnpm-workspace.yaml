@@ -2,6 +2,12 @@ packages:
   - 'apps/*'
   - 'packages/*'
 
+# CI audit gate: GHSA-ghv9-86vm-4v8m (critical, cross-spawn <7.1.0, via eslint).
+# 7.1.2 is a rule-11 exception approved by Zeyada on 2026-12-02 — evidence in
+# docs/VERIFY-LOG.md (V-CI-AUDIT).
+overrides:
+  cross-spawn: 7.1.2
+
 # pnpm 12 blocks dependency build scripts by default. esbuild (via tsx and
 # drizzle-kit) needs its postinstall to fetch the platform binary; the binary
 # itself ships as optionalDependencies, not via script download.

@@ -218,6 +218,24 @@ Facts:
 
 Implications: TA.1b is verified; Stage B+ integration tests that need real session tokens must mint and use them within the 60 s TTL (or mint via a browser automation session). No code changes resulted from the live run.
 
+### V-CI-AUDIT — cross-spawn override (CI fix, 2 December 2026)
+
+- Trigger: GitHub CI run 46871054351 (head 32824d3) failed in the `quality` job at the `pnpm audit --audit-level high` step. Reproduced locally: 4 findings, 1 critical (cross-spawn), 3 moderate (esbuild, minimatch ×2). The gitleaks step never ran on the failed runs because the audit step fails first.
+
+Facts:
+
+1. **Critical advisory GHSA-ghv9-86vm-4v8m**: "cross-spawn: Command injection on Windows when spawning batch files" — published 2026-12-01T02:58:48Z, severity critical (GitHub advisory API). Vulnerable `>=7.0.0 <7.1.0`, patched `>=7.1.0`. Installed copy: cross-spawn 7.0.6 via `eslint@10.14.0` (declared range `^7.0.6`).
+2. **Registry publish dates** (npm `cross-spawn` `time` field): 7.1.0 2026-11-28T18:48:48Z, 7.1.1 2026-11-28T23:09:49Z, 7.1.2 2026-11-29T03:57:00Z, 8.0.0 2026-11-29T05:12:21Z. Chosen: **7.1.2** — latest 7.1 patch line, still satisfies eslint's `^7.0.6`.
+3. **Rule-11 exception (approved):** 7.1.2 was 3 days old on 2026-12-02, inside the "nothing released in the last 14 days" window. Zeyada approved the exception on 2026-12-02 instead of leaving the CI gate red for ~11 days. Mitigating facts: the advisory is Windows-only; our CI runs ubuntu-latest; cross-spawn is dev-time tooling (eslint only); our lint setup never spawns batch files with untrusted input — no reachable vulnerable path in our usage.
+4. **Override mechanism:** pnpm 12 no longer reads `pnpm.overrides` from package.json ("The 'pnpm' field in package.json is no longer read by pnpm", per pnpm.io/settings). The override lives at the top level of `pnpm-workspace.yaml` (`overrides: { cross-spawn: 7.1.2 }`). Lockfile re-resolution changed cross-spawn 7.0.6 → 7.1.2 only (+2/-1 packages).
+5. **Post-fix audit:** `pnpm audit --audit-level high` exits 0; 3 moderate findings remain, all dev-time tooling, none fail the gate. Assessed and deferred with reasons:
+   - **esbuild** GHSA-67mh-4wv8-2f99 (dev-server request leak, `<=0.24.2`, patched `>=0.25.0`): reached via `drizzle-kit@0.31.11 → @esbuild-kit/esm-loader@2.6.5 → @esbuild-kit/core-utils@3.3.2` which pins esbuild 0.18.20; drizzle-kit itself already uses esbuild 0.25.12. The vulnerable copy sits in a deprecated migration helper — forcing an override there needs its own approval.
+   - **minimatch** GHSA-g3hv-75wg-m249 (`>=7.0.0 <11.0.1`, patched `>=11.0.1`) and GHSA-c859-jr93-m5j4 (`>=7.4.0 <=11.0.7`, patched `>=11.0.8`): reached via `typescript-eslint@8.72.2 → typescript-estree` (declared range `^10.2.6`, installed 10.2.6). The patched major (11.x) is out of the declared range and itself <14 days old — a forced major bump into typescript-estree needs its own evidence and approval.
+6. **Verification on 2026-12-02:** audit gate exit 0; `pnpm format:check` clean; `turbo lint typecheck test build` 18/18; `pnpm test` green; full api suite with real Postgres (`TEST_DATABASE_URL`) 31 files / 273 tests passed (224 unit + 49 integration).
+7. **gitleaks:** not runnable locally at check time (Docker daemon down); it runs in CI right after the audit step, has passed on every previous run, and no secret-bearing files changed in this fix.
+
+Implications: the cross-spawn override stays until eslint's own dependency floor moves to a ≥14-day-old patched version; then the override can be dropped. The 3 moderate findings are tracked as assessed-and-deferred, not ignored.
+
 ## Pending (no code until entries exist)
 
 | ID | Item | Owner | Due |
