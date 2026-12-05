@@ -59,7 +59,9 @@ export class PickupPointRepository {
   }
 
   // The seller's own proposals and any points linked to them (a proposer is
-  // linked automatically on approval, so the join covers both).
+  // linked automatically on approval, so the join covers both). The seller
+  // condition lives in the JOIN's ON clause: with it in the WHERE, a proposer
+  // would match every joined link row of a shared point and see duplicates.
   async listBySeller(sellerAccountId: string): Promise<PickupPointRow[]> {
     return this.db
       .select({
@@ -73,7 +75,13 @@ export class PickupPointRepository {
         updatedAt: pickupPoints.updatedAt,
       })
       .from(pickupPoints)
-      .leftJoin(sellerPickupPoints, eq(sellerPickupPoints.pickupPointId, pickupPoints.id))
+      .leftJoin(
+        sellerPickupPoints,
+        and(
+          eq(sellerPickupPoints.pickupPointId, pickupPoints.id),
+          eq(sellerPickupPoints.sellerAccountId, sellerAccountId),
+        ),
+      )
       .where(
         or(
           eq(pickupPoints.proposedBySellerAccountId, sellerAccountId),
@@ -149,7 +157,7 @@ export class PickupPointRepository {
   ): Promise<PickupPointRow | undefined> {
     const rows = await this.db
       .update(pickupPoints)
-      .set({ status: to })
+      .set({ status: to, updatedAt: new Date() })
       .where(and(eq(pickupPoints.id, id), eq(pickupPoints.status, from)))
       .returning();
     return rows[0];
@@ -167,7 +175,7 @@ export class PickupPointRepository {
     return this.db.transaction(async (tx) => {
       const updated = await tx
         .update(pickupPoints)
-        .set({ status: 'approved', permissionEvidence: input.evidence })
+        .set({ status: 'approved', permissionEvidence: input.evidence, updatedAt: new Date() })
         .where(and(eq(pickupPoints.id, input.id), eq(pickupPoints.status, 'proposed')))
         .returning();
       const point = updated[0];

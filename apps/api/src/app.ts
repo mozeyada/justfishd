@@ -148,6 +148,16 @@ function createIdentityProvider(env: Env): IdentityProviderPort {
   return new FakeIdentityProvider();
 }
 
+// The in-memory provider loses every upload on restart, so it must never run
+// in production: fail closed at startup until a real bucket adapter is
+// injected (TB.7 review flag — blocked on Zeyada creating the Railway bucket).
+function createStorageProvider(env: Env): StorageProviderPort {
+  if (env.NODE_ENV === 'production') {
+    throw new Error('FakeStorageProvider is not allowed in production');
+  }
+  return new FakeStorageProvider();
+}
+
 export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise<AppInstance> {
   const identityProvider = options.identityProvider ?? createIdentityProvider(env);
   const app = Fastify({
@@ -283,7 +293,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
     'photoUploadService',
     options.photoUploadService ??
       new PhotoUploadService(
-        options.storageProvider ?? new FakeStorageProvider(),
+        options.storageProvider ?? createStorageProvider(env),
         new PhotoProcessingService(),
       ),
   );
@@ -296,7 +306,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
         auditWriter,
         new PostgresSellerMembershipRepository(db),
         new SellerDocumentRepository(db),
-        options.storageProvider ?? new FakeStorageProvider(),
+        options.storageProvider ?? createStorageProvider(env),
       ),
   );
 
@@ -336,7 +346,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   app.decorate(
     'documentUploadService',
     options.documentUploadService ??
-      new DocumentUploadService(options.storageProvider ?? new FakeStorageProvider()),
+      new DocumentUploadService(options.storageProvider ?? createStorageProvider(env)),
   );
 
   app.decorate('healthService', new HealthService(new HealthRepository(pool)));

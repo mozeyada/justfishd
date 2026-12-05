@@ -121,6 +121,11 @@ describeWithDb('PickupPointRepository (real Postgres)', () => {
 
     const bobPoints = await repo.listBySeller(bob);
     expect(bobPoints.map((point) => point.id)).toEqual([pointId]);
+
+    // Regression (audit finding 3): the proposer must see the shared point
+    // exactly once, not once per linked seller.
+    const alicePoints = await repo.listBySeller(alice);
+    expect(alicePoints.map((point) => point.id)).toEqual([pointId]);
   });
 
   it('returns approved points only, ordered by name', async () => {
@@ -211,10 +216,14 @@ describeWithDb('PickupPointRepository (real Postgres)', () => {
 
   it('moves status conditionally and returns undefined on a stale status', async () => {
     const seller = await seedSeller();
-    const pointId = await seedPoint(seller);
+    const pointId = await seedPoint(seller, { createdAt: new Date('2026-11-10T00:00:00.000Z') });
 
     const inactive = await repo.transitionStatus(pointId, 'proposed', 'inactive');
     expect(inactive?.status).toBe('inactive');
+    if (inactive === undefined) {
+      throw new Error('expected transitioned row');
+    }
+    expect(inactive.updatedAt.getTime()).toBeGreaterThan(inactive.createdAt.getTime());
 
     const stale = await repo.transitionStatus(pointId, 'proposed', 'inactive');
     expect(stale).toBeUndefined();

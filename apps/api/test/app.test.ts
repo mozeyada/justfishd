@@ -16,6 +16,20 @@ function healthServiceReturning(ready: boolean): HealthServicePort {
   return { isDatabaseReady: () => Promise.resolve(ready) };
 }
 
+describe('production storage guard', () => {
+  it('refuses to build without a real storage provider', async () => {
+    await expect(
+      buildApp({
+        ...env,
+        NODE_ENV: 'production',
+        IDENTITY_PROVIDER: 'clerk',
+        CLERK_SECRET_KEY: 'sk_test_x',
+        CLERK_AUTHORIZED_PARTIES: 'http://localhost:3000',
+      }),
+    ).rejects.toThrow(/FakeStorageProvider is not allowed in production/);
+  });
+});
+
 describe('api routes', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 

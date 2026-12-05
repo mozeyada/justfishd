@@ -311,6 +311,7 @@ export class ListingRepository {
         displaySpeciesName: input.display.displaySpeciesName,
         displayPickupPointName: input.display.displayPickupPointName,
         displayPickupPointAddress: input.display.displayPickupPointAddress,
+        updatedAt: new Date(),
       })
       .where(
         and(
@@ -331,7 +332,7 @@ export class ListingRepository {
   ): Promise<ListingRow | undefined> {
     const rows = await this.db
       .update(listings)
-      .set({ status: to })
+      .set({ status: to, updatedAt: new Date() })
       .where(
         and(
           eq(listings.id, id),

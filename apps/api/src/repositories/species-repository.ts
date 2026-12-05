@@ -69,7 +69,11 @@ export class SpeciesRepository {
     },
   ): Promise<SpeciesUpdateResult> {
     try {
-      const rows = await this.db.update(species).set(input).where(eq(species.id, id)).returning();
+      const rows = await this.db
+        .update(species)
+        .set({ ...input, updatedAt: new Date() })
+        .where(eq(species.id, id))
+        .returning();
       const row = rows[0];
       if (row === undefined) {
         return { status: 'not_found' };

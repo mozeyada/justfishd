@@ -47,7 +47,7 @@ export class SellerProfileRepository {
   ): Promise<SellerProfileRow | undefined> {
     const rows = await this.db
       .update(sellerAccounts)
-      .set(input)
+      .set({ ...input, updatedAt: new Date() })
       .where(eq(sellerAccounts.id, sellerAccountId))
       .returning();
     return rows[0];

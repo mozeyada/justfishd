@@ -63,8 +63,8 @@ export class SellerAdminRepository {
       .update(sellerAccounts)
       .set(
         to === 'approved' && approvedBy !== undefined
-          ? { status: to, approvedAt: new Date(), approvedBy }
-          : { status: to },
+          ? { status: to, approvedAt: new Date(), approvedBy, updatedAt: new Date() }
+          : { status: to, updatedAt: new Date() },
       )
       .where(and(eq(sellerAccounts.id, id), eq(sellerAccounts.status, from)))
       .returning();
