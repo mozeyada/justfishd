@@ -342,6 +342,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
       new SellerDocumentService(
         new PostgresSellerMembershipRepository(db),
         new SellerDocumentRepository(db),
+        storageProvider,
       ),
   );
 

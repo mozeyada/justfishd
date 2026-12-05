@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { AppError, type SellerDocumentRecordBody } from '@justfishd/contracts';
 
+import type { StorageProviderPort, StoredObjectMetadata } from '../src/ports/storage-provider.js';
 import type { SellerDocumentRow } from '../src/repositories/seller-document-repository.js';
 import {
   SellerDocumentService,
@@ -42,9 +43,19 @@ function body(overrides: Partial<SellerDocumentRecordBody> = {}): SellerDocument
   };
 }
 
-function service(resolve: (userId: string) => string | undefined = () => SELLER_ID): {
+function service(
+  resolve: (userId: string) => string | undefined = () => SELLER_ID,
+  // null means "no stored object" — an explicit undefined would trigger the
+  // default parameter instead.
+  stored: StoredObjectMetadata | null = {
+    mime: 'application/pdf',
+    sizeBytes: 1024,
+    checksum: 'a'.repeat(64),
+  },
+): {
   service: SellerDocumentService;
   repository: SellerDocumentRepositoryPort & { created: SellerDocumentRow[] };
+  storage: { headObject: (key: string) => Promise<StoredObjectMetadata | undefined> };
 } {
   const repository = {
     created: [] as SellerDocumentRow[],
@@ -78,7 +89,17 @@ function service(resolve: (userId: string) => string | undefined = () => SELLER_
   const membership: SellerAccountResolverPort = {
     getSellerAccountIdByUser: (userId) => Promise.resolve(resolve(userId)),
   };
-  return { service: new SellerDocumentService(membership, repository), repository };
+  const storage: StorageProviderPort = {
+    headObject: () => Promise.resolve(stored ?? undefined),
+    putObject: () => Promise.resolve(),
+    signedGetUrl: () => Promise.resolve('https://storage.invalid/object'),
+    delete: () => Promise.resolve(),
+  };
+  return {
+    service: new SellerDocumentService(membership, repository, storage),
+    repository,
+    storage,
+  };
 }
 
 describe('SellerDocumentService', () => {
@@ -120,5 +141,27 @@ describe('SellerDocumentService', () => {
     await expect(svc.list({ userId: 'fake_buyer_alice' })).rejects.toSatisfy(
       (error: unknown) => error instanceof AppError && error.code === 'NOT_FOUND',
     );
+  });
+
+  it('refuses to record a key with no stored object (A-10)', async () => {
+    const { service: svc, repository } = service(() => SELLER_ID, null);
+
+    await expect(svc.create({ userId: 'fake_user_sam' }, body())).rejects.toSatisfy(
+      (error: unknown) => error instanceof AppError && error.code === 'INVALID_DOCUMENT',
+    );
+    expect(repository.created).toHaveLength(0);
+  });
+
+  it.each([
+    { mime: 'image/jpeg', sizeBytes: 1024, checksum: 'a'.repeat(64) },
+    { mime: 'application/pdf', sizeBytes: 999, checksum: 'a'.repeat(64) },
+    { mime: 'application/pdf', sizeBytes: 1024, checksum: 'b'.repeat(64) },
+  ])('refuses to record when the stored object metadata differs (A-10): %j', async (stored) => {
+    const { service: svc, repository } = service(() => SELLER_ID, stored);
+
+    await expect(svc.create({ userId: 'fake_user_sam' }, body())).rejects.toSatisfy(
+      (error: unknown) => error instanceof AppError && error.code === 'INVALID_DOCUMENT',
+    );
+    expect(repository.created).toHaveLength(0);
   });
 });

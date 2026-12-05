@@ -130,6 +130,19 @@ describe('sellerDocumentRecordBodySchema', () => {
     ).toBe(false);
   });
 
+  it('rejects keys that are not the v4 UUID shape the upload route issues (A-10)', () => {
+    expect(
+      sellerDocumentRecordBodySchema.safeParse({
+        storageKey: 'seller-docs/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.pdf',
+        kind: 'fishing_authority',
+        mime: 'application/pdf',
+        sizeBytes: 1024,
+        checksum: 'a'.repeat(64),
+        validUntil: '2027-06-01T00:00:00.000Z',
+      }).success,
+    ).toBe(false);
+  });
+
   it('rejects a missing validUntil', () => {
     expect(
       sellerDocumentRecordBodySchema.safeParse({

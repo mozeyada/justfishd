@@ -70,11 +70,18 @@ export type DocumentUploadResponse = z.infer<typeof documentUploadResponseSchema
 
 // Object keys are random per upload, so this prefix check only guards against
 // re-registering listing photos (or other sellers' keys) as documents; the
-// founder still reviews the document visually. mime/sizeBytes/checksum echo
-// the upload response because the record row stores them NOT NULL.
+// founder still reviews the document visually. The key must be the exact v4
+// UUID shape the upload route generates (A-10: server-issued keys only);
+// mime/sizeBytes/checksum echo the upload response because the record row
+// stores them NOT NULL, and the service re-verifies them against the stored
+// object before recording.
 export const sellerDocumentRecordBodySchema = z
   .object({
-    storageKey: z.string().regex(/^seller-docs\/[0-9a-f-]{36}\.(pdf|jpg|png)$/),
+    storageKey: z
+      .string()
+      .regex(
+        /^seller-docs\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(pdf|jpg|png)$/,
+      ),
     kind: sellerDocumentKindSchema,
     mime: documentMimeTypeSchema,
     sizeBytes: z.number().int().min(0),

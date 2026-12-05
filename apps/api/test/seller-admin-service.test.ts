@@ -152,6 +152,7 @@ function nonSigningStorage(): StorageProviderPort {
     putObject: () => Promise.resolve(),
     delete: () => Promise.resolve(),
     signedGetUrl: () => Promise.reject(new Error('signedGetUrl must not be called')),
+    headObject: () => Promise.reject(new Error('headObject must not be called')),
   };
 }
 

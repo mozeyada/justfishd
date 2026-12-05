@@ -1,4 +1,6 @@
-import type { StorageProviderPort } from '../ports/storage-provider.js';
+import { createHash } from 'node:crypto';
+
+import type { StorageProviderPort, StoredObjectMetadata } from '../ports/storage-provider.js';
 
 export interface FakeStoredObject {
   bytes: Uint8Array;
@@ -23,5 +25,17 @@ export class FakeStorageProvider implements StorageProviderPort {
   delete(key: string): Promise<void> {
     this.objects.delete(key);
     return Promise.resolve();
+  }
+
+  headObject(key: string): Promise<StoredObjectMetadata | undefined> {
+    const stored = this.objects.get(key);
+    if (stored === undefined) {
+      return Promise.resolve(undefined);
+    }
+    return Promise.resolve({
+      mime: stored.mime,
+      sizeBytes: stored.bytes.byteLength,
+      checksum: createHash('sha256').update(stored.bytes).digest('hex'),
+    });
   }
 }

@@ -46,29 +46,33 @@ async function buildDocumentsApp(): Promise<{
 }> {
   const storage = new FakeStorageProvider();
   const records: SellerDocumentRow[] = [];
-  const documents = new SellerDocumentService(samMembership, {
-    create(input): Promise<SellerDocumentRow> {
-      const row: SellerDocumentRow = {
-        id: '22222222-2222-4222-8222-222222222222',
-        sellerAccountId: input.sellerAccountId,
-        vesselId: null,
-        kind: input.kind,
-        storageKey: input.storageKey,
-        mime: input.mime,
-        sizeBytes: input.sizeBytes,
-        checksum: input.checksum,
-        validUntil: input.validUntil,
-        uploadedBy: input.uploadedBy,
-        createdAt: new Date('2026-11-29T12:00:00.000Z'),
-        updatedAt: new Date('2026-11-29T12:00:00.000Z'),
-      };
-      records.push(row);
-      return Promise.resolve(row);
+  const documents = new SellerDocumentService(
+    samMembership,
+    {
+      create(input): Promise<SellerDocumentRow> {
+        const row: SellerDocumentRow = {
+          id: '22222222-2222-4222-8222-222222222222',
+          sellerAccountId: input.sellerAccountId,
+          vesselId: null,
+          kind: input.kind,
+          storageKey: input.storageKey,
+          mime: input.mime,
+          sizeBytes: input.sizeBytes,
+          checksum: input.checksum,
+          validUntil: input.validUntil,
+          uploadedBy: input.uploadedBy,
+          createdAt: new Date('2026-11-29T12:00:00.000Z'),
+          updatedAt: new Date('2026-11-29T12:00:00.000Z'),
+        };
+        records.push(row);
+        return Promise.resolve(row);
+      },
+      listBySeller(sellerAccountId: string): Promise<SellerDocumentRow[]> {
+        return Promise.resolve(records.filter((row) => row.sellerAccountId === sellerAccountId));
+      },
     },
-    listBySeller(sellerAccountId: string): Promise<SellerDocumentRow[]> {
-      return Promise.resolve(records.filter((row) => row.sellerAccountId === sellerAccountId));
-    },
-  });
+    storage,
+  );
   const app = await buildApp(env, {
     sellerMembership: samMembership,
     sellerAccountResolver: samMembership,
@@ -208,13 +212,24 @@ describe('seller document routes', () => {
   });
 
   it('records a document with kind and expiry, then lists it', async () => {
-    const { app, records } = await buildDocumentsApp();
+    const { app, storage, records } = await buildDocumentsApp();
+    const bytes = pdf(2048);
+    // The record route must verify the object exists in the bucket (A-10), so
+    // seed the stored upload the record body refers to.
+    await storage.putObject(
+      'seller-docs/22222222-2222-4222-8222-222222222222.pdf',
+      new Uint8Array(bytes),
+      'application/pdf',
+    );
 
     const created = await app.inject({
       method: 'POST',
       url: '/v1/seller/documents',
       headers: seller,
-      payload: recordBody(),
+      payload: recordBody({
+        sizeBytes: 2048,
+        checksum: createHash('sha256').update(bytes).digest('hex'),
+      }),
     });
     expect(created.statusCode).toBe(201);
     const createdBody = sellerDocumentRecordResponseSchema.parse(created.json());
@@ -228,7 +243,7 @@ describe('seller document routes', () => {
     expect(records[0]).toMatchObject({
       sellerAccountId: SELLER_ID,
       uploadedBy: 'fake_user_sam',
-      checksum: 'a'.repeat(64),
+      checksum: createHash('sha256').update(bytes).digest('hex'),
     });
 
     const listed = await app.inject({
@@ -240,6 +255,44 @@ describe('seller document routes', () => {
     expect(listed.json()).toMatchObject({
       documents: [{ id: '22222222-2222-4222-8222-222222222222', kind: 'fishing_authority' }],
     });
+
+    await app.close();
+  });
+
+  it('refuses to record a document that was never uploaded (A-10)', async () => {
+    const { app, records } = await buildDocumentsApp();
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/documents',
+      headers: seller,
+      payload: recordBody(),
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: 'INVALID_DOCUMENT' });
+    expect(records).toHaveLength(0);
+
+    await app.close();
+  });
+
+  it('refuses to record when the metadata does not match the stored object (A-10)', async () => {
+    const { app, storage, records } = await buildDocumentsApp();
+    // Stored bytes differ from the claimed size and checksum.
+    await storage.putObject(
+      'seller-docs/22222222-2222-4222-8222-222222222222.pdf',
+      new Uint8Array(pdf(100)),
+      'application/pdf',
+    );
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/documents',
+      headers: seller,
+      payload: recordBody(),
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: 'INVALID_DOCUMENT' });
+    expect(records).toHaveLength(0);
 
     await app.close();
   });
@@ -264,6 +317,19 @@ describe('seller document routes', () => {
     });
     expect(wrongMime.statusCode).toBe(400);
     expect(wrongMime.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    // A-10: keys must be the exact v4-UUID shape the upload route issues;
+    // a plain 36-char dash string is not enough.
+    const nonV4Key = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/documents',
+      headers: seller,
+      payload: recordBody({
+        storageKey: 'seller-docs/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.pdf',
+      }),
+    });
+    expect(nonV4Key.statusCode).toBe(400);
+    expect(nonV4Key.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
 
     expect(records).toHaveLength(0);
 

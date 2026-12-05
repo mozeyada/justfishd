@@ -5,6 +5,7 @@ import type {
   SellerDocumentRecordResponse,
 } from '@justfishd/contracts';
 
+import type { StorageProviderPort } from '../ports/storage-provider.js';
 import type { SellerDocumentRow } from '../repositories/seller-document-repository.js';
 
 export interface SellerDocumentActor {
@@ -55,6 +56,7 @@ export class SellerDocumentService implements SellerDocumentServicePort {
   constructor(
     private readonly membership: SellerAccountResolverPort,
     private readonly repository: SellerDocumentRepositoryPort,
+    private readonly storage: StorageProviderPort,
   ) {}
 
   async create(
@@ -64,6 +66,20 @@ export class SellerDocumentService implements SellerDocumentServicePort {
     const sellerAccountId = await this.membership.getSellerAccountIdByUser(actor.userId);
     if (sellerAccountId === undefined) {
       throw new AppError('NOT_FOUND', 'Seller account not found');
+    }
+    // A-10: the client's mime/size/checksum are not evidence — verify them
+    // against the stored object before the record row exists, so a record
+    // can never point at an upload that is not in the bucket.
+    const stored = await this.storage.headObject(body.storageKey);
+    if (stored === undefined) {
+      throw new AppError('INVALID_DOCUMENT', 'No uploaded document matches this key');
+    }
+    if (
+      stored.mime !== body.mime ||
+      stored.sizeBytes !== body.sizeBytes ||
+      stored.checksum !== body.checksum
+    ) {
+      throw new AppError('INVALID_DOCUMENT', 'Document metadata does not match the stored object');
     }
     const row = await this.repository.create({
       sellerAccountId,
