@@ -532,6 +532,12 @@ describeWithDb('ListingRepository (real Postgres)', () => {
       display: displayCtx(),
     });
 
+    const before = new Date('2026-11-21T00:00:00.000Z');
+    await db
+      .update(schema.listings)
+      .set({ updatedAt: before })
+      .where(eq(schema.listings.id, row.id));
+
     const updated = await repo.updateContent(row.id, seller.id, {
       vesselId: vessel.id,
       speciesId: otherSpecies.id,
@@ -543,6 +549,10 @@ describeWithDb('ListingRepository (real Postgres)', () => {
     expect(updated?.availableGrams).toBe(10_000);
     expect(updated?.speciesId).toBe(otherSpecies.id);
     expect(updated?.area).toBe('Stradbroke');
+    if (updated === undefined) {
+      throw new Error('expected updated row');
+    }
+    expect(updated.updatedAt.getTime()).toBeGreaterThan(before.getTime());
 
     await db
       .update(schema.listings)
@@ -583,8 +593,18 @@ describeWithDb('ListingRepository (real Postgres)', () => {
       display: displayCtx(),
     });
 
+    const before = new Date('2026-11-21T00:00:00.000Z');
+    await db
+      .update(schema.listings)
+      .set({ updatedAt: before })
+      .where(eq(schema.listings.id, row.id));
+
     const published = await repo.transitionStatus(row.id, seller.id, 'draft', 'published');
     expect(published?.status).toBe('published');
+    if (published === undefined) {
+      throw new Error('expected transitioned row');
+    }
+    expect(published.updatedAt.getTime()).toBeGreaterThan(before.getTime());
 
     const stale = await repo.transitionStatus(row.id, seller.id, 'draft', 'published');
     expect(stale).toBeUndefined();
@@ -594,6 +614,32 @@ describeWithDb('ListingRepository (real Postgres)', () => {
 
     const persisted = await repo.getOwnedById(row.id, seller.id);
     expect(persisted?.status).toBe('published');
+  });
+
+  it('lets exactly one of two concurrent listing transitions win (A-03)', async () => {
+    const seller = await seedSeller();
+    const species = await seedSpecies();
+    const vessel = await seedVessel(seller.id);
+    const point = await seedPoint(seller.id);
+
+    const row = await repo.create({
+      sellerAccountId: seller.id,
+      vesselId: vessel.id,
+      speciesId: species.id,
+      pickupPointId: point.id,
+      content: content(),
+      display: displayCtx(),
+    });
+
+    const results = await Promise.all([
+      repo.transitionStatus(row.id, seller.id, 'draft', 'published'),
+      repo.transitionStatus(row.id, seller.id, 'draft', 'cancelled'),
+    ]);
+    const winners = results.filter((result) => result !== undefined);
+    expect(winners).toHaveLength(1);
+
+    const persisted = await repo.getOwnedById(row.id, seller.id);
+    expect(persisted?.status).toBe(winners[0]?.status);
   });
 
   it('resolves the publish context with symbols, statuses and linkage', async () => {
@@ -691,6 +737,11 @@ describeWithDb('ListingRepository (real Postgres)', () => {
 
   it('updates only the seller-editable profile fields', async () => {
     const seller = await seedSeller();
+    const before = new Date('2026-11-21T00:00:00.000Z');
+    await db
+      .update(schema.sellerAccounts)
+      .set({ updatedAt: before })
+      .where(eq(schema.sellerAccounts.id, seller.id));
 
     const updated = await profileRepo.updateProfile(seller.id, {
       displayName: 'New Display',
@@ -707,6 +758,10 @@ describeWithDb('ListingRepository (real Postgres)', () => {
     expect(updated?.cancelPenaltyCents).toBe(2000n);
     expect(updated?.abn).toBe(seller.abn);
     expect(updated?.legalName).toBe(seller.legalName);
+    if (updated === undefined) {
+      throw new Error('expected updated row');
+    }
+    expect(updated.updatedAt.getTime()).toBeGreaterThan(before.getTime());
 
     const fetched = await profileRepo.getProfile(seller.id);
     expect(fetched?.port).toBe('Manly');

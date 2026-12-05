@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { eq } from 'drizzle-orm';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -98,6 +99,12 @@ describeWithDb('SpeciesRepository (real Postgres)', () => {
       throw new Error('expected created row');
     }
 
+    const before = new Date('2026-11-10T00:00:00.000Z');
+    await db
+      .update(schema.species)
+      .set({ updatedAt: before })
+      .where(eq(schema.species.id, created.row.id));
+
     const updated = await repo.update(created.row.id, {
       name: created.row.name,
       active: false,
@@ -109,6 +116,7 @@ describeWithDb('SpeciesRepository (real Postgres)', () => {
     if (updated.status === 'updated') {
       expect(updated.row.active).toBe(false);
       expect(updated.row.handlingNote).toBe('Keep chilled');
+      expect(updated.row.updatedAt.getTime()).toBeGreaterThan(before.getTime());
     }
 
     const missing = await repo.update(randomUUID(), {

@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { eq } from 'drizzle-orm';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -235,6 +236,11 @@ describeWithDb('PickupPointRepository (real Postgres)', () => {
   it('approves atomically: status flip, evidence and proposer link together', async () => {
     const seller = await seedSeller();
     const pointId = await seedPoint(seller);
+    const before = new Date('2026-11-20T00:00:00.000Z');
+    await db
+      .update(schema.pickupPoints)
+      .set({ updatedAt: before })
+      .where(eq(schema.pickupPoints.id, pointId));
 
     const approved = await repo.approvePoint({
       id: pointId,
@@ -243,8 +249,12 @@ describeWithDb('PickupPointRepository (real Postgres)', () => {
     });
     expect(approved?.point.status).toBe('approved');
     expect(approved?.point.permissionEvidence).toBe('marina manager email on file');
-    expect(approved?.link.sellerAccountId).toBe(seller);
-    expect(approved?.link.evidenceNote).toBeNull();
+    if (approved === undefined) {
+      throw new Error('expected approved point');
+    }
+    expect(approved.point.updatedAt.getTime()).toBeGreaterThan(before.getTime());
+    expect(approved.link.sellerAccountId).toBe(seller);
+    expect(approved.link.evidenceNote).toBeNull();
 
     const links = await repo.listLinkedSellers(pointId);
     expect(links).toHaveLength(1);
@@ -260,6 +270,23 @@ describeWithDb('PickupPointRepository (real Postgres)', () => {
     const persisted = await repo.getPoint(pointId);
     expect(persisted?.status).toBe('approved');
     expect(persisted?.permissionEvidence).toBe('marina manager email on file');
+    expect(await repo.listLinkedSellers(pointId)).toHaveLength(1);
+  });
+
+  it('lets exactly one of two concurrent approvals win and leaves one link row (A-03)', async () => {
+    const seller = await seedSeller();
+    const pointId = await seedPoint(seller);
+
+    const results = await Promise.all([
+      repo.approvePoint({ id: pointId, evidence: 'first', confirmedBy: 'fake_user_zee' }),
+      repo.approvePoint({ id: pointId, evidence: 'second', confirmedBy: 'fake_user_zee' }),
+    ]);
+    const winners = results.filter((result) => result !== undefined);
+    expect(winners).toHaveLength(1);
+
+    const persisted = await repo.getPoint(pointId);
+    expect(persisted?.status).toBe('approved');
+    expect(persisted?.permissionEvidence).toBe(winners[0]?.point.permissionEvidence);
     expect(await repo.listLinkedSellers(pointId)).toHaveLength(1);
   });
 

@@ -185,6 +185,10 @@ describeWithDb('SellerAdminRepository (real Postgres)', () => {
     expect(approved?.status).toBe('approved');
     expect(approved?.approvedBy).toBe('fake_user_zee');
     expect(approved?.approvedAt).toBeInstanceOf(Date);
+    if (approved === undefined) {
+      throw new Error('expected approved row');
+    }
+    expect(approved.updatedAt.getTime()).toBeGreaterThan(approved.createdAt.getTime());
 
     const persisted = await repo.getSeller(seeded.id);
     expect(persisted?.status).toBe('approved');
@@ -213,6 +217,25 @@ describeWithDb('SellerAdminRepository (real Postgres)', () => {
     const persisted = await repo.getSeller(seeded.id);
     expect(persisted?.status).toBe('rejected');
     expect(persisted?.approvedBy).toBeNull();
+  });
+
+  it('lets exactly one of two concurrent seller transitions win (A-03)', async () => {
+    const seeded = await seedSeller('pending', new Date('2026-11-27T00:00:00.000Z'));
+
+    const results = await Promise.all([
+      repo.transitionStatus(seeded.id, 'pending', 'approved', 'fake_user_zee'),
+      repo.transitionStatus(seeded.id, 'pending', 'rejected', undefined),
+    ]);
+    const winners = results.filter((result) => result !== undefined);
+    expect(winners).toHaveLength(1);
+
+    const persisted = await repo.getSeller(seeded.id);
+    expect(persisted?.status).toBe(winners[0]?.status);
+    if (persisted?.status === 'approved') {
+      expect(persisted.approvedBy).toBe('fake_user_zee');
+    } else {
+      expect(persisted?.approvedBy).toBeNull();
+    }
   });
 
   it('relies on the database enum to refuse out-of-range status values', async () => {
