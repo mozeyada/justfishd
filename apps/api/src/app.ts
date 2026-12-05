@@ -150,12 +150,15 @@ function createIdentityProvider(env: Env): IdentityProviderPort {
   return new FakeIdentityProvider();
 }
 
-// The in-memory provider loses every upload on restart, so it must never run
-// in production: fail closed at startup until a real bucket adapter is
-// injected (TB.7 review flag — blocked on Zeyada creating the Railway bucket).
+// The in-memory provider loses every upload on restart, so production must
+// choose its storage explicitly: only an explicit STORAGE_PROVIDER=fake opt-in
+// boots (Railway staging until the real bucket adapter lands — A-04); anything
+// else fails closed at startup.
 function createStorageProvider(env: Env): StorageProviderPort {
-  if (env.NODE_ENV === 'production') {
-    throw new Error('FakeStorageProvider is not allowed in production');
+  if (env.NODE_ENV === 'production' && env.STORAGE_PROVIDER !== 'fake') {
+    throw new Error(
+      'STORAGE_PROVIDER must be set to "fake" explicitly in production (the in-memory provider loses uploads on restart; the real bucket adapter is pending the Railway bucket)',
+    );
   }
   return new FakeStorageProvider();
 }

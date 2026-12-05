@@ -17,7 +17,7 @@ function healthServiceReturning(ready: boolean): HealthServicePort {
 }
 
 describe('production storage guard', () => {
-  it('refuses to build without a real storage provider', async () => {
+  it('refuses to build in production without an explicit storage choice', async () => {
     await expect(
       buildApp({
         ...env,
@@ -26,7 +26,19 @@ describe('production storage guard', () => {
         CLERK_SECRET_KEY: 'sk_test_x',
         CLERK_AUTHORIZED_PARTIES: 'http://localhost:3000',
       }),
-    ).rejects.toThrow(/FakeStorageProvider is not allowed in production/);
+    ).rejects.toThrow(/STORAGE_PROVIDER must be set to "fake" explicitly in production/);
+  });
+
+  it('boots in production when the operator explicitly opts into fake storage', async () => {
+    const app = await buildApp({
+      ...env,
+      NODE_ENV: 'production',
+      IDENTITY_PROVIDER: 'clerk',
+      CLERK_SECRET_KEY: 'sk_test_x',
+      CLERK_AUTHORIZED_PARTIES: 'http://localhost:3000',
+      STORAGE_PROVIDER: 'fake',
+    });
+    await app.close();
   });
 });
 

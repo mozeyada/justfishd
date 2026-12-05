@@ -8,6 +8,10 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   IDENTITY_PROVIDER: z.enum(['fake', 'clerk']).default('fake'),
+  // Explicit storage choice. Production must opt in to 'fake' (Railway staging
+  // until the real bucket adapter lands); unset defaults to fake outside
+  // production. Only 'fake' is implemented so far.
+  STORAGE_PROVIDER: z.enum(['fake']).optional(),
   CLERK_SECRET_KEY: z.string().min(1).optional(),
   CLERK_AUTHORIZED_PARTIES: z.string().min(1).optional(),
   // Comma-separated Clerk userIds or emails. Empty = no founder access (deny).
