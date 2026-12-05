@@ -86,7 +86,10 @@ describeWithDb('ListingRepository (real Postgres)', () => {
     );
   }
 
-  async function seedVessel(sellerAccountId: string) {
+  async function seedVessel(
+    sellerAccountId: string,
+    overrides: Partial<typeof schema.vessels.$inferInsert> = {},
+  ) {
     return inserted(
       await db
         .insert(schema.vessels)
@@ -96,6 +99,7 @@ describeWithDb('ListingRepository (real Postgres)', () => {
           boatMark: `BM-${randomUUID()}`,
           licence: 'LIC-123',
           permittedSymbols: ['L1'],
+          ...overrides,
         })
         .returning(),
     );
@@ -140,6 +144,8 @@ describeWithDb('ListingRepository (real Postgres)', () => {
     return {
       displaySellerName: 'IT Fisher',
       displayBoatName: 'Samurai II',
+      displayVesselName: 'Samurai II',
+      displayBoatMark: 'BM-123',
       displaySpeciesName: 'Snapper',
       displayPickupPointName: 'Manly',
       displayPickupPointAddress: '1 Wyvernleigh Cl, Manly QLD 4179',
@@ -163,6 +169,44 @@ describeWithDb('ListingRepository (real Postgres)', () => {
     await expect(repo.speciesActive(species.id)).resolves.toBe(true);
     const inactive = await seedSpecies({ active: false });
     await expect(repo.speciesActive(inactive.id)).resolves.toBe(false);
+  });
+
+  it('snapshots vessel name and boat mark from the verified vessel record (Finding 4)', async () => {
+    // The seller profile boat name is free text; the listing must show the
+    // vessel name and boat mark from the verified vessels record instead.
+    const seller = await seedSeller({ boatName: 'Profile Boat' });
+    const species = await seedSpecies({ name: 'Snapper' });
+    const vessel = await seedVessel(seller.id, { name: 'Samurai II', boatMark: 'BM-777' });
+    const point = await seedPoint(seller.id);
+
+    const context = await repo.getDisplayContext({
+      sellerAccountId: seller.id,
+      vesselId: vessel.id,
+      speciesId: species.id,
+      pickupPointId: point.id,
+    });
+
+    expect(context).toMatchObject({
+      displaySellerName: 'IT Fisher',
+      displayBoatName: 'Profile Boat',
+      displayVesselName: 'Samurai II',
+      displayBoatMark: 'BM-777',
+      displaySpeciesName: 'Snapper',
+    });
+    if (context === undefined) {
+      throw new Error('expected display context');
+    }
+
+    const row = await repo.create({
+      sellerAccountId: seller.id,
+      vesselId: vessel.id,
+      speciesId: species.id,
+      pickupPointId: point.id,
+      content: content(),
+      display: context,
+    });
+    expect(row.displayVesselName).toBe('Samurai II');
+    expect(row.displayBoatMark).toBe('BM-777');
   });
 
   it('treats a linked pickup point as belonging to the seller', async () => {
@@ -200,6 +244,8 @@ describeWithDb('ListingRepository (real Postgres)', () => {
     expect(row.availableGrams).toBe(20_000);
     expect(row.pricePerKgCents).toBe(4500n);
     expect(row.displaySellerName).toBe('IT Fisher');
+    expect(row.displayVesselName).toBe('Samurai II');
+    expect(row.displayBoatMark).toBe('BM-123');
     expect(row.displaySpeciesName).toBe('Snapper');
     expect(row.isShare).toBe(false);
     expect(row.deliveryZoneId).toBeNull();

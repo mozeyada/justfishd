@@ -204,6 +204,8 @@ function toPublicSummary(row: ListingRow): PublicListingSummary {
     id: row.id,
     sellerDisplayName: row.displaySellerName,
     boatName: row.displayBoatName,
+    vesselName: row.displayVesselName,
+    boatMark: row.displayBoatMark,
     speciesName: row.displaySpeciesName,
     pricePerKgCents: Number(row.pricePerKgCents),
     availableGrams: row.availableGrams,

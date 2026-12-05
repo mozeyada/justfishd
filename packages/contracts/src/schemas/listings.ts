@@ -96,6 +96,8 @@ export const publicListingSummarySchema = z.object({
   id: z.uuid(),
   sellerDisplayName: z.string(),
   boatName: z.string().nullable(),
+  vesselName: z.string(),
+  boatMark: z.string(),
   speciesName: z.string(),
   pricePerKgCents: z.number().int(),
   availableGrams: z.number().int(),

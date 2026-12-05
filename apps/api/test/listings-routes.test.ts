@@ -65,6 +65,8 @@ function body(overrides: Partial<ListingBody> = {}): ListingBody {
 const display: ListingDisplayContext = {
   displaySellerName: 'Sam Seafoods',
   displayBoatName: null,
+  displayVesselName: 'Samurai II',
+  displayBoatMark: 'BM-123',
   displaySpeciesName: 'Snapper',
   displayPickupPointName: 'Manly Boat Harbour',
   displayPickupPointAddress: '1 Wyvernleigh Cl, Manly QLD 4179',
@@ -92,6 +94,8 @@ function listingRow(overrides: Partial<ListingRow> = {}): ListingRow {
     pickupWindowEnd: new Date('2026-11-29T09:00:00.000Z'),
     displaySellerName: 'Sam Seafoods',
     displayBoatName: null,
+    displayVesselName: 'Samurai II',
+    displayBoatMark: 'BM-123',
     displaySpeciesName: 'Snapper',
     displayPickupPointName: 'Manly Boat Harbour',
     displayPickupPointAddress: '1 Wyvernleigh Cl, Manly QLD 4179',
@@ -162,6 +166,8 @@ function memoryRepo(listings: ListingRow[] = []): MemoryListingRepo {
         pickupWindowEnd: content.pickupWindowEnd,
         displaySellerName: ctx.displaySellerName,
         displayBoatName: ctx.displayBoatName,
+        displayVesselName: ctx.displayVesselName,
+        displayBoatMark: ctx.displayBoatMark,
         displaySpeciesName: ctx.displaySpeciesName,
         displayPickupPointName: ctx.displayPickupPointName,
         displayPickupPointAddress: ctx.displayPickupPointAddress,
@@ -253,6 +259,8 @@ function memoryRepo(listings: ListingRow[] = []): MemoryListingRepo {
         pickupWindowEnd: content.pickupWindowEnd,
         displaySellerName: ctx.displaySellerName,
         displayBoatName: ctx.displayBoatName,
+        displayVesselName: ctx.displayVesselName,
+        displayBoatMark: ctx.displayBoatMark,
         displaySpeciesName: ctx.displaySpeciesName,
         displayPickupPointName: ctx.displayPickupPointName,
         displayPickupPointAddress: ctx.displayPickupPointAddress,
@@ -320,6 +328,8 @@ describe('public listing routes', () => {
         {
           id: LISTING_ID,
           sellerDisplayName: 'Sam Seafoods',
+          vesselName: 'Samurai II',
+          boatMark: 'BM-123',
           speciesName: 'Snapper',
           pricePerKgCents: 4500,
         },
@@ -345,6 +355,8 @@ describe('public listing routes', () => {
       id: LISTING_ID,
       method: 'line',
       area: 'Moreton Bay',
+      vesselName: 'Samurai II',
+      boatMark: 'BM-123',
       bio: 'Family-run since 1987',
     });
 

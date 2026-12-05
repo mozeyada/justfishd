@@ -36,6 +36,8 @@ export interface ListingContentInput {
 export interface ListingDisplayContext {
   displaySellerName: string;
   displayBoatName: string | null;
+  displayVesselName: string;
+  displayBoatMark: string;
   displaySpeciesName: string;
   displayPickupPointName: string;
   displayPickupPointAddress: string;
@@ -118,6 +120,8 @@ export class ListingRepository {
       .select({
         displaySellerName: sellerAccounts.displayName,
         displayBoatName: sellerAccounts.boatName,
+        displayVesselName: vessels.name,
+        displayBoatMark: vessels.boatMark,
         displaySpeciesName: species.name,
         displayPickupPointName: pickupPoints.name,
         displayPickupPointAddress: pickupPoints.address,
@@ -185,6 +189,8 @@ export class ListingRepository {
         pickupWindowEnd: input.content.pickupWindowEnd,
         displaySellerName: input.display.displaySellerName,
         displayBoatName: input.display.displayBoatName,
+        displayVesselName: input.display.displayVesselName,
+        displayBoatMark: input.display.displayBoatMark,
         displaySpeciesName: input.display.displaySpeciesName,
         displayPickupPointName: input.display.displayPickupPointName,
         displayPickupPointAddress: input.display.displayPickupPointAddress,
@@ -308,6 +314,8 @@ export class ListingRepository {
         pickupWindowEnd: input.content.pickupWindowEnd,
         displaySellerName: input.display.displaySellerName,
         displayBoatName: input.display.displayBoatName,
+        displayVesselName: input.display.displayVesselName,
+        displayBoatMark: input.display.displayBoatMark,
         displaySpeciesName: input.display.displaySpeciesName,
         displayPickupPointName: input.display.displayPickupPointName,
         displayPickupPointAddress: input.display.displayPickupPointAddress,

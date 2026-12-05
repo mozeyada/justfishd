@@ -296,6 +296,8 @@ export const listings = pgTable(
     pickupWindowEnd: timestamp('pickup_window_end', { withTimezone: true }).notNull(),
     displaySellerName: text('display_seller_name').notNull(),
     displayBoatName: text('display_boat_name'),
+    displayVesselName: text('display_vessel_name').notNull(),
+    displayBoatMark: text('display_boat_mark').notNull(),
     displaySpeciesName: text('display_species_name').notNull(),
     displayPickupPointName: text('display_pickup_point_name').notNull(),
     displayPickupPointAddress: text('display_pickup_point_address').notNull(),
