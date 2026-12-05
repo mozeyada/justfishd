@@ -86,10 +86,14 @@ export const sellerDocumentViewParamsSchema = z.object({
   documentId: z.uuid(),
 });
 
-export const sellerRejectBodySchema = z.object({
-  reason: z.string().min(1).max(500),
-});
+export const sellerRejectBodySchema = z
+  .object({
+    reason: z.string().min(1).max(500),
+  })
+  .strict();
 
-export const sellerPauseBodySchema = z.object({
-  reason: z.string().min(1).max(500).optional(),
-});
+export const sellerPauseBodySchema = z
+  .object({
+    reason: z.string().min(1).max(500).optional(),
+  })
+  .strict();

@@ -141,4 +141,10 @@ describe('listingCancelBodySchema', () => {
     expect(listingCancelBodySchema.safeParse({ reason: '' }).success).toBe(false);
     expect(listingCancelBodySchema.safeParse({ reason: 'x'.repeat(501) }).success).toBe(false);
   });
+
+  it('rejects unknown keys (A-05)', () => {
+    expect(
+      listingCancelBodySchema.safeParse({ reason: 'weather', refundRequested: true }).success,
+    ).toBe(false);
+  });
 });

@@ -142,6 +142,20 @@ describe('sellerDocumentRecordBodySchema', () => {
     ).toBe(false);
   });
 
+  it('rejects unknown keys (A-05)', () => {
+    expect(
+      sellerDocumentRecordBodySchema.safeParse({
+        storageKey: 'seller-docs/22222222-2222-4222-8222-222222222222.pdf',
+        kind: 'fishing_authority',
+        mime: 'application/pdf',
+        sizeBytes: 1024,
+        checksum: 'a'.repeat(64),
+        validUntil: '2027-06-01T00:00:00.000Z',
+        approvedBy: 'someone',
+      }).success,
+    ).toBe(false);
+  });
+
   it('rejects upload metadata that does not echo the upload response', () => {
     expect(
       sellerDocumentRecordBodySchema.safeParse({

@@ -81,4 +81,11 @@ describe('speciesUpsertBodySchema', () => {
   ])('rejects invalid species bodies: %j', (candidate) => {
     expect(speciesUpsertBodySchema.safeParse(candidate).success).toBe(false);
   });
+
+  it('rejects unknown keys (A-05)', () => {
+    expect(
+      speciesUpsertBodySchema.safeParse({ name: 'Coral Trout', active: true, isShare: true })
+        .success,
+    ).toBe(false);
+  });
 });

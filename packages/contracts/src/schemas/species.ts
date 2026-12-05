@@ -34,13 +34,15 @@ export const speciesAdminListResponseSchema = z.object({
 
 export type SpeciesAdminListResponse = z.infer<typeof speciesAdminListResponseSchema>;
 
-export const speciesUpsertBodySchema = z.object({
-  name: z.string().min(1).max(120),
-  active: z.boolean(),
-  handlingNote: z.string().max(280).nullable().default(null),
-  cookingTip: z.string().max(280).nullable().default(null),
-  symbol: z.string().min(1).max(8).nullable().default(null),
-});
+export const speciesUpsertBodySchema = z
+  .object({
+    name: z.string().min(1).max(120),
+    active: z.boolean(),
+    handlingNote: z.string().max(280).nullable().default(null),
+    cookingTip: z.string().max(280).nullable().default(null),
+    symbol: z.string().min(1).max(8).nullable().default(null),
+  })
+  .strict();
 
 export type SpeciesUpsertBody = z.infer<typeof speciesUpsertBodySchema>;
 

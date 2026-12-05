@@ -369,6 +369,21 @@ describe('admin seller routes', () => {
     await app.close();
   });
 
+  it('rejects unknown keys in founder action bodies (A-05)', async () => {
+    const { app } = await buildAdminApp();
+
+    for (const [url, payload] of [
+      [`/v1/admin/sellers/${SELLER_ID}/reject`, { reason: 'licence unreadable', force: true }],
+      [`/v1/admin/sellers/${SELLER_ID}/pause`, { reason: 'boat in dry dock', status: 'paused' }],
+    ] as const) {
+      const res = await app.inject({ method: 'POST', url, headers: founder, payload });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+    }
+
+    await app.close();
+  });
+
   it('rejects, pauses and resumes through the routes', async () => {
     const { app, audit } = await buildAdminApp();
 

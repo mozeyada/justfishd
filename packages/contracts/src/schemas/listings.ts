@@ -165,6 +165,8 @@ export const listingIdParamsSchema = z.object({
   listingId: z.uuid(),
 });
 
-export const listingCancelBodySchema = z.object({
-  reason: z.string().min(1).max(500),
-});
+export const listingCancelBodySchema = z
+  .object({
+    reason: z.string().min(1).max(500),
+  })
+  .strict();

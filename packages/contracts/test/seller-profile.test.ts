@@ -35,6 +35,12 @@ describe('sellerProfileBodySchema', () => {
   ])('rejects an invalid profile body: %j', (candidate) => {
     expect(sellerProfileBodySchema.safeParse(candidate).success).toBe(false);
   });
+
+  it('rejects unknown keys (A-05)', () => {
+    expect(sellerProfileBodySchema.safeParse({ ...validBody, role: 'founder' }).success).toBe(
+      false,
+    );
+  });
 });
 
 describe('sellerProfileSchema', () => {

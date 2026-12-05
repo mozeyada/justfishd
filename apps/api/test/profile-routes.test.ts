@@ -155,6 +155,22 @@ describe('seller profile routes', () => {
     await app.close();
   });
 
+  it('rejects unknown keys in the profile body (A-05)', async () => {
+    const app = await buildProfileApp(memoryRepo([profileRow()]));
+
+    const res = await app.inject({
+      method: 'PUT',
+      url: '/v1/seller/profile',
+      headers: seller,
+      payload: { ...body(), role: 'founder' },
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    await app.close();
+  });
+
   it('denies buyers and anonymous callers', async () => {
     const app = await buildProfileApp(memoryRepo());
 

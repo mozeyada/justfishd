@@ -59,6 +59,16 @@ describe('sellerPickupPointProposalBodySchema', () => {
   ])('rejects out-of-bounds proposals: %j', (candidate) => {
     expect(sellerPickupPointProposalBodySchema.safeParse(candidate).success).toBe(false);
   });
+
+  it('rejects unknown keys (A-05)', () => {
+    expect(
+      sellerPickupPointProposalBodySchema.safeParse({
+        name: 'Manly Boat Harbour',
+        address: '1 Wyvernleigh Cl',
+        sellerAccountId: UUID,
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe('pickupPointListQuerySchema', () => {
@@ -107,5 +117,21 @@ describe('pickup point action bodies', () => {
     expect(
       pickupPointLinkBodySchema.safeParse({ sellerAccountId: UUID, evidenceNote: '' }).success,
     ).toBe(false);
+  });
+
+  it.each([
+    [
+      'approve',
+      pickupPointApproveBodySchema,
+      { permissionEvidence: 'on file', status: 'approved' },
+    ],
+    ['deactivate', pickupPointDeactivateBodySchema, { reason: 'lease ended', force: true }],
+    [
+      'link',
+      pickupPointLinkBodySchema,
+      { sellerAccountId: UUID, evidenceNote: 'x', status: 'approved' },
+    ],
+  ] as const)('rejects unknown keys on the %s body (A-05)', (_name, schema, candidate) => {
+    expect(schema.safeParse(candidate).success).toBe(false);
   });
 });

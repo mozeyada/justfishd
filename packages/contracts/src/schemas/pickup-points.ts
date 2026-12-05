@@ -23,10 +23,12 @@ export const pickupPointPublicListResponseSchema = z.object({
 
 export type PickupPointPublicListResponse = z.infer<typeof pickupPointPublicListResponseSchema>;
 
-export const sellerPickupPointProposalBodySchema = z.object({
-  name: z.string().min(1).max(120),
-  address: z.string().min(1).max(240),
-});
+export const sellerPickupPointProposalBodySchema = z
+  .object({
+    name: z.string().min(1).max(120),
+    address: z.string().min(1).max(240),
+  })
+  .strict();
 
 export type SellerPickupPointProposalBody = z.infer<typeof sellerPickupPointProposalBodySchema>;
 
@@ -96,15 +98,21 @@ export const pickupPointIdParamsSchema = z.object({
   pickupPointId: z.uuid(),
 });
 
-export const pickupPointApproveBodySchema = z.object({
-  permissionEvidence: z.string().min(1).max(1000),
-});
+export const pickupPointApproveBodySchema = z
+  .object({
+    permissionEvidence: z.string().min(1).max(1000),
+  })
+  .strict();
 
-export const pickupPointDeactivateBodySchema = z.object({
-  reason: z.string().min(1).max(500).optional(),
-});
+export const pickupPointDeactivateBodySchema = z
+  .object({
+    reason: z.string().min(1).max(500).optional(),
+  })
+  .strict();
 
-export const pickupPointLinkBodySchema = z.object({
-  sellerAccountId: z.uuid(),
-  evidenceNote: z.string().min(1).max(1000),
-});
+export const pickupPointLinkBodySchema = z
+  .object({
+    sellerAccountId: z.uuid(),
+    evidenceNote: z.string().min(1).max(1000),
+  })
+  .strict();
