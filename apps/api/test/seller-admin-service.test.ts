@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { AppError } from '@justfishd/contracts';
 
 import { FakeAuditWriter } from '../src/adapters/fake-audit-writer.js';
+import { FakeStorageProvider } from '../src/adapters/fake-storage-provider.js';
 import type { AuditWriterPort } from '../src/ports/audit-writer.js';
+import type { StorageProviderPort } from '../src/ports/storage-provider.js';
 import type {
   SellerAccountRow,
   SellerDocumentRow,
@@ -98,6 +100,13 @@ function memoryRepo(
         this.documents.filter((document) => document.sellerAccountId === sellerAccountId),
       );
     },
+    getDocument(sellerAccountId, documentId) {
+      return Promise.resolve(
+        this.documents.find(
+          (document) => document.sellerAccountId === sellerAccountId && document.id === documentId,
+        ),
+      );
+    },
     transitionStatus(id, from, to, approvedBy) {
       this.transitionCalls.push({ id, from, to, approvedBy });
       const index = this.sellers.findIndex((seller) => seller.id === id && seller.status === from);
@@ -129,6 +138,23 @@ function firstSeller(repo: MemorySellerRepo): SellerAccountRow {
   return seller;
 }
 
+const storage = new FakeStorageProvider();
+
+function makeService(
+  repository: MemorySellerRepo,
+  audit: AuditWriterPort = new FakeAuditWriter(),
+): SellerAdminService {
+  return new SellerAdminService(repository, audit, storage);
+}
+
+function nonSigningStorage(): StorageProviderPort {
+  return {
+    putObject: () => Promise.resolve(),
+    delete: () => Promise.resolve(),
+    signedGetUrl: () => Promise.reject(new Error('signedGetUrl must not be called')),
+  };
+}
+
 describe('SellerAdminService.listSellers', () => {
   it('maps rows to summaries and paginates via the cursor', async () => {
     const older = sellerRow({
@@ -136,7 +162,7 @@ describe('SellerAdminService.listSellers', () => {
       createdAt: new Date('2026-11-19T00:00:00.000Z'),
     });
     const newer = sellerRow({ createdAt: new Date('2026-11-21T00:00:00.000Z') });
-    const service = new SellerAdminService(memoryRepo([newer, older]), new FakeAuditWriter());
+    const service = makeService(memoryRepo([newer, older]));
 
     const page = await service.listSellers({ limit: 1 });
 
@@ -156,7 +182,7 @@ describe('SellerAdminService.listSellers', () => {
   });
 
   it('rejects an invalid cursor', async () => {
-    const service = new SellerAdminService(memoryRepo([sellerRow()]), new FakeAuditWriter());
+    const service = makeService(memoryRepo([sellerRow()]));
 
     await expect(service.listSellers({ limit: 20, cursor: 'garbage' })).rejects.toSatisfy(
       (error: unknown) =>
@@ -167,7 +193,7 @@ describe('SellerAdminService.listSellers', () => {
 
 describe('SellerAdminService.getSeller', () => {
   it('throws NOT_FOUND for an unknown seller', async () => {
-    const service = new SellerAdminService(memoryRepo(), new FakeAuditWriter());
+    const service = makeService(memoryRepo());
 
     await expect(service.getSeller('44444444-4444-4444-8444-444444444444')).rejects.toSatisfy(
       (error: unknown) => error instanceof AppError && error.code === 'NOT_FOUND',
@@ -185,10 +211,7 @@ describe('SellerAdminService.getSeller', () => {
       validUntil: new Date('2020-01-01T00:00:00.000Z'),
       kind: 'safe_food_accreditation',
     });
-    const service = new SellerAdminService(
-      memoryRepo([seller], [valid, expired]),
-      new FakeAuditWriter(),
-    );
+    const service = makeService(memoryRepo([seller], [valid, expired]));
 
     const detail = await service.getSeller(seller.id);
 
@@ -208,7 +231,7 @@ describe('SellerAdminService transitions', () => {
   it('approves a pending seller, sets approver fields, and audits the change', async () => {
     const repo = memoryRepo([sellerRow({ status: 'pending' })]);
     const audit = new FakeAuditWriter();
-    const service = new SellerAdminService(repo, audit);
+    const service = makeService(repo, audit);
     const sellerId = firstSeller(repo).id;
 
     const result = await service.approve(
@@ -242,7 +265,7 @@ describe('SellerAdminService transitions', () => {
   it('rejects a pending seller with the reason in the audit entry', async () => {
     const repo = memoryRepo([sellerRow({ status: 'pending' })]);
     const audit = new FakeAuditWriter();
-    const service = new SellerAdminService(repo, audit);
+    const service = makeService(repo, audit);
     const sellerId = firstSeller(repo).id;
 
     const result = await service.reject(
@@ -265,7 +288,7 @@ describe('SellerAdminService transitions', () => {
   it('pauses an approved seller and resumes a paused one', async () => {
     const repo = memoryRepo([sellerRow({ status: 'approved' })]);
     const audit = new FakeAuditWriter();
-    const service = new SellerAdminService(repo, audit);
+    const service = makeService(repo, audit);
     const sellerId = firstSeller(repo).id;
 
     const paused = await service.pause(
@@ -305,7 +328,7 @@ describe('SellerAdminService transitions', () => {
   ] as const)('%s of a %s seller is refused and audited as denied', async (kind, from, action) => {
     const repo = memoryRepo([sellerRow({ status: from })]);
     const audit = new FakeAuditWriter();
-    const service = new SellerAdminService(repo, audit);
+    const service = makeService(repo, audit);
     const sellerId = firstSeller(repo).id;
     const target = `/v1/admin/sellers/:sellerId/${kind}`;
 
@@ -335,7 +358,7 @@ describe('SellerAdminService transitions', () => {
   it('refuses a lost concurrent update and reports the conflict', async () => {
     const repo = memoryRepo([sellerRow({ status: 'pending' })]);
     const audit = new FakeAuditWriter();
-    const service = new SellerAdminService(repo, audit);
+    const service = makeService(repo, audit);
     const sellerId = firstSeller(repo).id;
     // Another writer flips the status between the service's read and update:
     // the conditional update then matches zero rows.
@@ -360,7 +383,7 @@ describe('SellerAdminService transitions', () => {
 
   it('does not audit a transition for an unknown seller', async () => {
     const audit = new FakeAuditWriter();
-    const service = new SellerAdminService(memoryRepo(), audit);
+    const service = makeService(memoryRepo(), audit);
 
     await expect(
       service.approve(
@@ -382,7 +405,7 @@ describe('SellerAdminService transitions', () => {
     const failingAudit: AuditWriterPort = {
       write: () => Promise.reject(new Error('audit store down')),
     };
-    const service = new SellerAdminService(repo, failingAudit);
+    const service = makeService(repo, failingAudit);
     const sellerId = firstSeller(repo).id;
 
     await expect(
@@ -397,5 +420,73 @@ describe('SellerAdminService transitions', () => {
 
     expect(repo.transitionCalls).toHaveLength(0);
     expect(firstSeller(repo).status).toBe('pending');
+  });
+});
+
+describe('SellerAdminService.getDocumentViewUrl', () => {
+  const DOCUMENT_ID = '22222222-2222-4222-8222-222222222222';
+  const TARGET = '/v1/admin/sellers/:sellerId/documents/:documentId/view';
+
+  it('signs a five-minute url for the seller-owned document and audits the view', async () => {
+    const repo = memoryRepo([sellerRow()], [documentRow()]);
+    const audit = new FakeAuditWriter();
+    const service = makeService(repo, audit);
+
+    const url = await service.getDocumentViewUrl(
+      founder,
+      SELLER_ID,
+      DOCUMENT_ID,
+      'req-9',
+      '127.0.0.1',
+      TARGET,
+    );
+
+    expect(url).toBe('https://storage.invalid/docs/test.pdf?ttl=300');
+    expect(audit.entries).toHaveLength(1);
+    expect(audit.entries[0]).toMatchObject({
+      actorId: 'fake_user_zee',
+      role: 'founder',
+      action: 'seller_document_viewed',
+      entityType: 'seller_document',
+      entityId: DOCUMENT_ID,
+      before: { sellerAccountId: SELLER_ID, kind: 'fishing_authority' },
+      after: { sellerAccountId: SELLER_ID, kind: 'fishing_authority' },
+      requestId: 'req-9',
+      target: TARGET,
+      ip: '127.0.0.1',
+    });
+  });
+
+  it('refuses a document that does not belong to the seller and audits nothing', async () => {
+    const repo = memoryRepo([sellerRow()], [documentRow()]);
+    const audit = new FakeAuditWriter();
+    const service = makeService(repo, audit);
+
+    await expect(
+      service.getDocumentViewUrl(
+        founder,
+        '77777777-7777-4777-8777-777777777777',
+        DOCUMENT_ID,
+        'req-10',
+        '127.0.0.1',
+        TARGET,
+      ),
+    ).rejects.toSatisfy(
+      (error: unknown) => error instanceof AppError && error.code === 'NOT_FOUND',
+    );
+
+    expect(audit.entries).toHaveLength(0);
+  });
+
+  it('fails closed: an audit-write failure aborts before any url is signed', async () => {
+    const repo = memoryRepo([sellerRow()], [documentRow()]);
+    const failingAudit: AuditWriterPort = {
+      write: () => Promise.reject(new Error('audit store down')),
+    };
+    const service = new SellerAdminService(repo, failingAudit, nonSigningStorage());
+
+    await expect(
+      service.getDocumentViewUrl(founder, SELLER_ID, DOCUMENT_ID, 'req-11', '127.0.0.1', TARGET),
+    ).rejects.toThrow('audit store down');
   });
 });

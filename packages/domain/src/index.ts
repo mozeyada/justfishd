@@ -17,9 +17,11 @@ export type {
 export {
   DOCUMENT_MAX_BYTES,
   DOCUMENT_MIME_TYPES,
+  DOCUMENT_SIGNED_URL_TTL_SECONDS,
   SELLER_DOCUMENT_KINDS,
   isAllowedDocumentMime,
   isDocumentExpired,
+  sniffDocumentMime,
 } from './documents.js';
 export type { DocumentMimeType, SellerDocumentKind } from './documents.js';
 export {

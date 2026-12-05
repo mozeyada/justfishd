@@ -78,6 +78,14 @@ export const sellerIdParamsSchema = z.object({
   sellerId: z.uuid(),
 });
 
+// Founder document review (audit Medium 2b): view one uploaded identity
+// document of a seller. The route 302s to a short-lived signed URL; no
+// response body schema (errors reuse the standard envelope).
+export const sellerDocumentViewParamsSchema = z.object({
+  sellerId: z.uuid(),
+  documentId: z.uuid(),
+});
+
 export const sellerRejectBodySchema = z.object({
   reason: z.string().min(1).max(500),
 });

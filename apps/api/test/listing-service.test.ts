@@ -31,6 +31,7 @@ const LISTING_ID = '33333333-3333-4333-8333-333333333333';
 const VESSEL_ID = '44444444-4444-4444-8444-444444444444';
 const SPECIES_ID = '55555555-5555-4555-8555-555555555555';
 const POINT_ID = '66666666-6666-4666-8666-666666666666';
+const PHOTO_KEY = 'listings/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg';
 
 const samMembership: SellerAccountResolverPort = {
   getSellerAccountIdByUser: (userId) =>
@@ -71,7 +72,7 @@ function body(overrides: Partial<ListingBody> = {}): ListingBody {
     port: null,
     area: 'Moreton Bay',
     sizeNote: null,
-    photoKey: 'listings/abc.jpg',
+    photoKey: PHOTO_KEY,
     pickupWindowStart: '2026-11-29T03:00:00.000Z',
     pickupWindowEnd: '2026-11-29T09:00:00.000Z',
     ...overrides,
@@ -107,7 +108,7 @@ function listingRow(overrides: Partial<ListingRow> = {}): ListingRow {
     port: null,
     area: 'Moreton Bay',
     sizeNote: null,
-    photoKey: 'listings/abc.jpg',
+    photoKey: PHOTO_KEY,
     pickupWindowStart: new Date('2026-11-29T03:00:00.000Z'),
     pickupWindowEnd: new Date('2026-11-29T09:00:00.000Z'),
     displaySellerName: 'Sam Seafoods',
@@ -350,7 +351,7 @@ describe('ListingService create', () => {
     expect(repo.listings).toHaveLength(1);
     expect(repo.listings[0]).toMatchObject({
       sellerAccountId: SELLER_ID,
-      photoKey: 'listings/abc.jpg',
+      photoKey: PHOTO_KEY,
       displaySellerName: 'Sam Seafoods',
       displayVesselName: 'Samurai II',
       displayBoatMark: 'BM-123',
@@ -798,7 +799,7 @@ describe('ListingService public feed', () => {
 
     const url = await svc.getPublicPhotoUrl(LISTING_ID);
 
-    expect(url).toBe('https://storage.invalid/listings/abc.jpg?ttl=900');
+    expect(url).toBe(`https://storage.invalid/${PHOTO_KEY}?ttl=900`);
   });
 
   it('returns NOT_FOUND for draft and unknown listings', async () => {

@@ -1,5 +1,9 @@
 import type { Role, SellerStatus } from '@justfishd/domain';
-import { canTransitionSeller, isDocumentExpired } from '@justfishd/domain';
+import {
+  DOCUMENT_SIGNED_URL_TTL_SECONDS,
+  canTransitionSeller,
+  isDocumentExpired,
+} from '@justfishd/domain';
 import {
   AppError,
   type SellerDetail,
@@ -9,6 +13,7 @@ import {
 } from '@justfishd/contracts';
 
 import type { AuditAction, AuditWriterPort } from '../ports/audit-writer.js';
+import type { StorageProviderPort } from '../ports/storage-provider.js';
 import type {
   SellerAccountRow,
   SellerDocumentRow,
@@ -28,6 +33,7 @@ export interface SellerAdminRepositoryPort {
   }): Promise<{ sellers: SellerAccountRow[]; hasMore: boolean }>;
   getSeller(id: string): Promise<SellerAccountRow | undefined>;
   listDocuments(sellerAccountId: string): Promise<SellerDocumentRow[]>;
+  getDocument(sellerAccountId: string, documentId: string): Promise<SellerDocumentRow | undefined>;
   transitionStatus(
     id: string,
     from: SellerStatus,
@@ -69,6 +75,14 @@ export interface SellerAdminServicePort {
     ip: string,
     target: string,
   ): Promise<SellerSummary>;
+  getDocumentViewUrl(
+    actor: AdminActor,
+    sellerId: string,
+    documentId: string,
+    requestId: string,
+    ip: string,
+    target: string,
+  ): Promise<string>;
 }
 
 const ACTIONS: Record<TransitionKind, AuditAction> = {
@@ -129,6 +143,7 @@ export class SellerAdminService implements SellerAdminServicePort {
   constructor(
     private readonly repository: SellerAdminRepositoryPort,
     private readonly auditWriter: AuditWriterPort,
+    private readonly storage: StorageProviderPort,
   ) {}
 
   async listSellers(query: SellerListQuery): Promise<SellerListResponse> {
@@ -220,6 +235,40 @@ export class SellerAdminService implements SellerAdminServicePort {
     target: string,
   ): Promise<SellerSummary> {
     return this.transition(actor, 'resume', sellerId, undefined, requestId, ip, target);
+  }
+
+  // Founder document review (audit Medium 2b): every view of a seller's
+  // identity evidence is audited (the D-08 compensating control) and the
+  // signed URL lives five minutes, so a leaked link expires quickly.
+  async getDocumentViewUrl(
+    actor: AdminActor,
+    sellerId: string,
+    documentId: string,
+    requestId: string,
+    ip: string,
+    target: string,
+  ): Promise<string> {
+    const document = await this.repository.getDocument(sellerId, documentId);
+    if (document === undefined) {
+      throw new AppError('NOT_FOUND', 'Seller document not found');
+    }
+
+    await this.auditWriter.write({
+      actorId: actor.userId,
+      actorEmail: actor.email,
+      role: actor.role,
+      action: 'seller_document_viewed',
+      target,
+      entityType: 'seller_document',
+      entityId: documentId,
+      before: { sellerAccountId: sellerId, kind: document.kind, storageKey: document.storageKey },
+      after: { sellerAccountId: sellerId, kind: document.kind, storageKey: document.storageKey },
+      requestId,
+      ip,
+      at: new Date(),
+    });
+
+    return this.storage.signedGetUrl(document.storageKey, DOCUMENT_SIGNED_URL_TTL_SECONDS);
   }
 
   // The audit entry records the intended transition and is written BEFORE the

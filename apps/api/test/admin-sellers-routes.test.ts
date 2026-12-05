@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { FakeAuditWriter } from '../src/adapters/fake-audit-writer.js';
+import { FakeStorageProvider } from '../src/adapters/fake-storage-provider.js';
 import { buildApp } from '../src/app.js';
 import type { BuildAppOptions } from '../src/app.js';
 import type { Env } from '../src/env.js';
-import type { SellerAccountRow } from '../src/repositories/seller-admin-repository.js';
+import type {
+  SellerAccountRow,
+  SellerDocumentRow,
+} from '../src/repositories/seller-admin-repository.js';
 import { SellerAdminService } from '../src/services/seller-admin-service.js';
 import type { SellerAdminRepositoryPort } from '../src/services/seller-admin-service.js';
 
@@ -26,6 +30,7 @@ const samMembership = {
 };
 
 const SELLER_ID = '11111111-1111-4111-8111-111111111111';
+const DOCUMENT_ID = '22222222-2222-4222-8222-222222222222';
 
 function pendingSellerRow(): SellerAccountRow {
   return {
@@ -50,7 +55,27 @@ function pendingSellerRow(): SellerAccountRow {
   };
 }
 
-function stubRepository(sellers: SellerAccountRow[]): SellerAdminRepositoryPort {
+function documentRow(): SellerDocumentRow {
+  return {
+    id: DOCUMENT_ID,
+    sellerAccountId: SELLER_ID,
+    vesselId: null,
+    kind: 'fishing_authority',
+    storageKey: `seller-docs/${DOCUMENT_ID}.pdf`,
+    mime: 'application/pdf',
+    sizeBytes: 1024,
+    checksum: 'abc',
+    validUntil: new Date('2027-01-01T00:00:00.000Z'),
+    uploadedBy: 'fake_user_sam',
+    createdAt: new Date('2026-11-20T00:00:00.000Z'),
+    updatedAt: new Date('2026-11-20T00:00:00.000Z'),
+  };
+}
+
+function stubRepository(
+  sellers: SellerAccountRow[],
+  documents: SellerDocumentRow[] = [],
+): SellerAdminRepositoryPort {
   return {
     listSellers(options) {
       const filtered = sellers.filter(
@@ -64,8 +89,13 @@ function stubRepository(sellers: SellerAccountRow[]): SellerAdminRepositoryPort 
     getSeller(id) {
       return Promise.resolve(sellers.find((row) => row.id === id));
     },
-    listDocuments() {
-      return Promise.resolve([]);
+    listDocuments(sellerAccountId) {
+      return Promise.resolve(documents.filter((row) => row.sellerAccountId === sellerAccountId));
+    },
+    getDocument(sellerAccountId, documentId) {
+      return Promise.resolve(
+        documents.find((row) => row.sellerAccountId === sellerAccountId && row.id === documentId),
+      );
     },
     transitionStatus(id, from, to, approvedBy) {
       const index = sellers.findIndex(
@@ -99,7 +129,7 @@ async function buildAdminApp(
   const app = await buildApp(env, {
     sellerMembership: samMembership,
     auditWriter: audit,
-    sellerAdminService: new SellerAdminService(repository, audit),
+    sellerAdminService: new SellerAdminService(repository, audit, new FakeStorageProvider()),
     ...options,
   });
   return { app, audit };
@@ -121,6 +151,14 @@ describe('admin seller routes authorization', () => {
       });
       expect(approve.statusCode).toBe(403);
       expect(approve.json()).toMatchObject({ code: 'FORBIDDEN' });
+
+      const view = await app.inject({
+        method: 'GET',
+        url: `/v1/admin/sellers/${SELLER_ID}/documents/${DOCUMENT_ID}/view`,
+        headers,
+      });
+      expect(view.statusCode).toBe(403);
+      expect(view.json()).toMatchObject({ code: 'FORBIDDEN' });
     }
 
     await app.close();
@@ -217,6 +255,56 @@ describe('admin seller routes', () => {
     await app.close();
   });
 
+  it('redirects a founder to a five-minute signed url and audits the view', async () => {
+    const audit = new FakeAuditWriter();
+    const repository = stubRepository([pendingSellerRow()], [documentRow()]);
+    const app = await buildApp(env, {
+      sellerMembership: samMembership,
+      auditWriter: audit,
+      sellerAdminService: new SellerAdminService(repository, audit, new FakeStorageProvider()),
+    });
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/v1/admin/sellers/${SELLER_ID}/documents/${DOCUMENT_ID}/view`,
+      headers: founder,
+    });
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe(
+      `https://storage.invalid/seller-docs/${DOCUMENT_ID}.pdf?ttl=300`,
+    );
+    expect(res.headers['cache-control']).toBe('no-store');
+
+    const actions = audit.entries.filter((entry) => entry.action === 'seller_document_viewed');
+    expect(actions).toHaveLength(1);
+    expect(actions[0]).toMatchObject({
+      actorId: 'fake_user_zee',
+      role: 'founder',
+      entityType: 'seller_document',
+      entityId: DOCUMENT_ID,
+    });
+
+    await app.close();
+  });
+
+  it('returns 404 when the seller has no such document and audits nothing', async () => {
+    const { app, audit } = await buildAdminApp();
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/v1/admin/sellers/${SELLER_ID}/documents/99999999-9999-4999-8999-999999999999/view`,
+      headers: founder,
+    });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ code: 'NOT_FOUND' });
+
+    expect(audit.entries.filter((entry) => entry.action === 'seller_document_viewed')).toHaveLength(
+      0,
+    );
+
+    await app.close();
+  });
+
   it('approves a pending seller and audits gate plus action', async () => {
     const { app, audit } = await buildAdminApp();
 
@@ -299,7 +387,7 @@ describe('admin seller routes', () => {
     const app2 = await buildApp(env, {
       sellerMembership: samMembership,
       auditWriter: pauseAudit,
-      sellerAdminService: new SellerAdminService(repository, pauseAudit),
+      sellerAdminService: new SellerAdminService(repository, pauseAudit, new FakeStorageProvider()),
     });
 
     const paused = await app2.inject({

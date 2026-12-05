@@ -38,12 +38,22 @@ export function uploadRoutes(app: AppInstance): void {
           400: errorEnvelopeSchema,
           401: errorEnvelopeSchema,
           403: errorEnvelopeSchema,
+          404: errorEnvelopeSchema,
         },
       },
     },
     async (request, reply) => {
       if (!(request.body instanceof Uint8Array)) {
         throw new AppError('INVALID_PHOTO', 'Photo body is required');
+      }
+      // Audit Medium 2c: the seller role alone is not enough — uploads are
+      // tied to the caller's approved seller account (blocks founders and
+      // pre-approval members without one).
+      const sellerAccountId = await app.sellerAccountResolver.getSellerAccountIdByUser(
+        request.session.userId,
+      );
+      if (sellerAccountId === undefined) {
+        throw new AppError('NOT_FOUND', 'No seller account is linked to this user');
       }
       const contentType = request.headers['content-type'] ?? '';
       const mime = contentType.split(';')[0]?.trim().toLowerCase() ?? '';

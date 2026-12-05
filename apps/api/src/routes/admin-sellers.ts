@@ -1,6 +1,7 @@
 import {
   errorEnvelopeSchema,
   sellerDetailSchema,
+  sellerDocumentViewParamsSchema,
   sellerIdParamsSchema,
   sellerListQuerySchema,
   sellerListResponseSchema,
@@ -131,5 +132,29 @@ export function adminSellerRoutes(app: AppInstance): void {
         request.ip,
         request.routeOptions.url ?? request.url,
       ),
+  );
+
+  // Founder document review (audit Medium 2b): 302 to a five-minute signed
+  // URL. no-store because the signed URL itself must never be cached — the
+  // underlying object is private.
+  app.get(
+    '/sellers/:sellerId/documents/:documentId/view',
+    {
+      schema: {
+        params: sellerDocumentViewParamsSchema,
+        response: { 400: errorEnvelopeSchema, 404: errorEnvelopeSchema },
+      },
+    },
+    async (request, reply) => {
+      const url = await app.sellerAdminService.getDocumentViewUrl(
+        actorOf(request),
+        request.params.sellerId,
+        request.params.documentId,
+        request.id,
+        request.ip,
+        request.routeOptions.url ?? request.url,
+      );
+      return reply.header('Cache-Control', 'no-store').redirect(url, 302);
+    },
   );
 }

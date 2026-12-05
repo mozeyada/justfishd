@@ -27,6 +27,7 @@ const env: Env = {
 
 const buyer = { authorization: 'Bearer fake_buyer_alice' };
 const seller = { authorization: 'Bearer fake_seller_sam' };
+const founder = { authorization: 'Bearer fake_founder_zee' };
 
 const SELLER_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -68,6 +69,7 @@ async function buildDocumentsApp(): Promise<{
   });
   const app = await buildApp(env, {
     sellerMembership: samMembership,
+    sellerAccountResolver: samMembership,
     auditWriter: new FakeAuditWriter(),
     storageProvider: storage,
     documentService: documents,
@@ -77,7 +79,17 @@ async function buildDocumentsApp(): Promise<{
 }
 
 function pdf(bytes: number): Buffer {
-  return Buffer.alloc(bytes, 9);
+  const header = Buffer.from('%PDF-1.4\n');
+  return Buffer.concat([header, Buffer.alloc(Math.max(bytes - header.byteLength, 0), 9)]);
+}
+
+function garbage(bytes: number): Buffer {
+  return Buffer.alloc(bytes, 7);
+}
+
+function png(bytes: number): Buffer {
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return Buffer.concat([signature, Buffer.alloc(Math.max(bytes - signature.byteLength, 0), 9)]);
 }
 
 function recordBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -110,7 +122,7 @@ describe('seller document routes', () => {
     expect(body.sizeBytes).toBe(2048);
     expect(body.key).toMatch(/^seller-docs\/[0-9a-f-]{36}\.pdf$/);
     expect(body.checksum).toBe(createHash('sha256').update(bytes).digest('hex'));
-    expect(storage.objects.get(body.key)?.bytes).toEqual(new Uint8Array(2048).fill(9));
+    expect(storage.objects.get(body.key)?.bytes).toEqual(new Uint8Array(bytes));
 
     await app.close();
   });
@@ -161,6 +173,32 @@ describe('seller document routes', () => {
     });
     expect(oversized.statusCode).toBe(413);
     expect(oversized.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    expect(storage.objects.size).toBe(0);
+
+    await app.close();
+  });
+
+  it('rejects bodies whose bytes do not match the declared document type', async () => {
+    const { app, storage } = await buildDocumentsApp();
+
+    const disguisedExecutable = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/uploads/documents',
+      headers: { ...seller, 'content-type': 'application/pdf' },
+      payload: garbage(100),
+    });
+    expect(disguisedExecutable.statusCode).toBe(400);
+    expect(disguisedExecutable.json()).toMatchObject({ code: 'INVALID_DOCUMENT' });
+
+    const pngAsJpeg = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/uploads/documents',
+      headers: { ...seller, 'content-type': 'image/jpeg' },
+      payload: png(100),
+    });
+    expect(pngAsJpeg.statusCode).toBe(400);
+    expect(pngAsJpeg.json()).toMatchObject({ code: 'INVALID_DOCUMENT' });
 
     expect(storage.objects.size).toBe(0);
 
@@ -255,6 +293,23 @@ describe('seller document routes', () => {
       payload: recordBody(),
     });
     expect(buyerRecord.statusCode).toBe(403);
+
+    await app.close();
+  });
+
+  it('rejects a founder without a linked seller account with NOT_FOUND', async () => {
+    const { app, storage } = await buildDocumentsApp();
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/uploads/documents',
+      headers: { ...founder, 'content-type': 'application/pdf' },
+      payload: pdf(2048),
+    });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ code: 'NOT_FOUND' });
+    expect(storage.objects.size).toBe(0);
 
     await app.close();
   });

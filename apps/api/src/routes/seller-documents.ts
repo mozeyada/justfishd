@@ -47,12 +47,21 @@ export function sellerDocumentRoutes(app: AppInstance): void {
           400: errorEnvelopeSchema,
           401: errorEnvelopeSchema,
           403: errorEnvelopeSchema,
+          404: errorEnvelopeSchema,
         },
       },
     },
     async (request, reply) => {
       if (!(request.body instanceof Uint8Array)) {
         throw new AppError('INVALID_DOCUMENT', 'Document body is required');
+      }
+      // Audit Medium 2c: uploads require a linked seller account, not just
+      // the seller role.
+      const sellerAccountId = await app.sellerAccountResolver.getSellerAccountIdByUser(
+        request.session.userId,
+      );
+      if (sellerAccountId === undefined) {
+        throw new AppError('NOT_FOUND', 'No seller account is linked to this user');
       }
       const contentType = request.headers['content-type'] ?? '';
       const mime = contentType.split(';')[0]?.trim().toLowerCase() ?? '';

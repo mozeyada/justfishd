@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import type { DocumentMimeTypeDto, DocumentUploadResponse } from '@justfishd/contracts';
 import { AppError } from '@justfishd/contracts';
-import { DOCUMENT_MAX_BYTES, isAllowedDocumentMime } from '@justfishd/domain';
+import { DOCUMENT_MAX_BYTES, isAllowedDocumentMime, sniffDocumentMime } from '@justfishd/domain';
 
 import type { StorageProviderPort } from '../ports/storage-provider.js';
 
@@ -35,6 +35,13 @@ export class DocumentUploadService implements DocumentUploadServicePort {
         'INVALID_DOCUMENT',
         `Document exceeds the ${DOCUMENT_MAX_BYTES}-byte limit`,
       );
+    }
+    // The declared Content-Type is not evidence (audit Finding 5a): the body
+    // must actually be the declared format, so a disguised executable is
+    // rejected before it reaches the bucket.
+    const sniffed = sniffDocumentMime(bytes);
+    if (sniffed === undefined || sniffed !== mime) {
+      throw new AppError('INVALID_DOCUMENT', 'Document content does not match its declared type');
     }
     // Random object keys (TECH-DESIGN §9): the key never encodes seller or
     // document data, and the prefix keeps documents in the private bucket.

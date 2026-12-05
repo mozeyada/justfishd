@@ -22,7 +22,7 @@ const validBody = {
   port: null,
   area: 'Moreton Bay',
   sizeNote: null,
-  photoKey: 'listings/abc.jpg',
+  photoKey: 'listings/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg',
   pickupWindowStart: '2026-11-30T04:00:00.000Z',
   pickupWindowEnd: '2026-11-30T08:00:00.000Z',
 };
@@ -57,6 +57,9 @@ describe('listingBodySchema', () => {
     { ...validBody, sizeNote: 'x'.repeat(61) },
     { ...validBody, photoKey: '' },
     { ...validBody, photoKey: 'x'.repeat(201) },
+    { ...validBody, photoKey: 'listings/abc.jpg' },
+    { ...validBody, photoKey: 'seller-docs/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg' },
+    { ...validBody, photoKey: 'listings/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.png' },
     {
       ...validBody,
       pickupWindowStart: '2026-11-30T08:00:00.000Z',

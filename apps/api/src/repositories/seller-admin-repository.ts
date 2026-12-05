@@ -51,6 +51,25 @@ export class SellerAdminRepository {
       .orderBy(sellerDocuments.createdAt);
   }
 
+  // Founder document review (audit Medium 2b): the document must belong to
+  // the seller — ownership is part of the WHERE clause, never checked after
+  // the fact in route code.
+  async getDocument(
+    sellerAccountId: string,
+    documentId: string,
+  ): Promise<SellerDocumentRow | undefined> {
+    const rows = await this.db
+      .select()
+      .from(sellerDocuments)
+      .where(
+        and(
+          eq(sellerDocuments.id, documentId),
+          eq(sellerDocuments.sellerAccountId, sellerAccountId),
+        ),
+      );
+    return rows[0];
+  }
+
   // Conditional status update: the WHERE clause pins the expected current
   // status, so concurrent transitions cannot both succeed.
   async transitionStatus(

@@ -54,7 +54,7 @@ import { DocumentUploadService } from './services/document-upload-service.js';
 import type { DocumentUploadServicePort } from './services/document-upload-service.js';
 import { HealthService } from './services/health-service.js';
 import { ListingService } from './services/listing-service.js';
-import type { ListingServicePort } from './services/listing-service.js';
+import type { ListingServicePort, SellerAccountResolverPort } from './services/listing-service.js';
 import { PhotoProcessingService } from './services/photo-processing-service.js';
 import { PhotoUploadService } from './services/photo-upload-service.js';
 import type { PhotoUploadServicePort } from './services/photo-upload-service.js';
@@ -85,6 +85,7 @@ declare module 'fastify' {
   interface FastifyInstance {
     roleResolver: RoleResolver;
     auditWriter: AuditWriterPort;
+    sellerAccountResolver: SellerAccountResolverPort;
   }
 }
 
@@ -114,6 +115,7 @@ const PUBLIC_PATHS = [
 export interface BuildAppOptions {
   identityProvider?: IdentityProviderPort;
   sellerMembership?: SellerMembershipRepositoryPort;
+  sellerAccountResolver?: SellerAccountResolverPort;
   auditWriter?: AuditWriterPort;
   storageProvider?: StorageProviderPort;
   sellerAdminService?: SellerAdminServicePort;
@@ -264,19 +266,26 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   const pool = createDbPool(env.DATABASE_URL);
   const db = createDb(pool);
 
-  const sellerMembership = options.sellerMembership ?? new PostgresSellerMembershipRepository(db);
+  // One Postgres membership repository backs both role resolution and
+  // seller-account lookup (audit Medium 2c: uploads must resolve the
+  // caller's seller account, not just their role).
+  const postgresMembership = new PostgresSellerMembershipRepository(db);
+  const sellerMembership = options.sellerMembership ?? postgresMembership;
   app.decorate(
     'roleResolver',
     new RoleResolver(sellerMembership, parseFounderAllowlist(env.FOUNDER_ALLOWLIST)),
   );
+  app.decorate('sellerAccountResolver', options.sellerAccountResolver ?? postgresMembership);
 
   const auditWriter = options.auditWriter ?? new PostgresAuditWriter(db);
   app.decorate('auditWriter', auditWriter);
 
+  const storageProvider = options.storageProvider ?? createStorageProvider(env);
+
   app.decorate(
     'sellerAdminService',
     options.sellerAdminService ??
-      new SellerAdminService(new SellerAdminRepository(db), auditWriter),
+      new SellerAdminService(new SellerAdminRepository(db), auditWriter, storageProvider),
   );
 
   app.decorate(
@@ -292,10 +301,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   app.decorate(
     'photoUploadService',
     options.photoUploadService ??
-      new PhotoUploadService(
-        options.storageProvider ?? createStorageProvider(env),
-        new PhotoProcessingService(),
-      ),
+      new PhotoUploadService(storageProvider, new PhotoProcessingService()),
   );
 
   app.decorate(
@@ -306,7 +312,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
         auditWriter,
         new PostgresSellerMembershipRepository(db),
         new SellerDocumentRepository(db),
-        options.storageProvider ?? createStorageProvider(env),
+        storageProvider,
       ),
   );
 
@@ -345,8 +351,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
 
   app.decorate(
     'documentUploadService',
-    options.documentUploadService ??
-      new DocumentUploadService(options.storageProvider ?? createStorageProvider(env)),
+    options.documentUploadService ?? new DocumentUploadService(storageProvider),
   );
 
   app.decorate('healthService', new HealthService(new HealthRepository(pool)));

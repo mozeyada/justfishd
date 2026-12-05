@@ -20,10 +20,14 @@ const env: Env = {
 
 const buyer = { authorization: 'Bearer fake_buyer_alice' };
 const seller = { authorization: 'Bearer fake_seller_sam' };
+const founder = { authorization: 'Bearer fake_founder_zee' };
+
+const SELLER_ID = '11111111-1111-4111-8111-111111111111';
 
 const samMembership = {
   isApprovedMember: (userId: string) => Promise.resolve(userId === 'fake_user_sam'),
-  getSellerAccountIdByUser: (_userId: string) => Promise.resolve(undefined),
+  getSellerAccountIdByUser: (userId: string) =>
+    Promise.resolve(userId === 'fake_user_sam' ? SELLER_ID : undefined),
 };
 
 async function buildUploadsApp(): Promise<{
@@ -33,6 +37,7 @@ async function buildUploadsApp(): Promise<{
   const storage = new FakeStorageProvider();
   const app = await buildApp(env, {
     sellerMembership: samMembership,
+    sellerAccountResolver: samMembership,
     auditWriter: new FakeAuditWriter(),
     storageProvider: storage,
   });
@@ -204,6 +209,23 @@ describe('photo upload routes', () => {
       payload: garbage(10),
     });
     expect(anonymous.statusCode).toBe(401);
+
+    await app.close();
+  });
+
+  it('rejects a founder without a linked seller account with NOT_FOUND', async () => {
+    const { app, storage } = await buildUploadsApp();
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/uploads/photos',
+      headers: { ...founder, 'content-type': 'image/jpeg' },
+      payload: await validJpeg(1200, 800),
+    });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ code: 'NOT_FOUND' });
+    expect(storage.objects.size).toBe(0);
 
     await app.close();
   });

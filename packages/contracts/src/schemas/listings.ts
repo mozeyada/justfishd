@@ -40,7 +40,14 @@ export const listingBodySchema = z
     port: z.string().min(1).max(120).nullable().default(null),
     area: z.string().min(1).max(120),
     sizeNote: z.string().max(60).nullable().default(null),
-    photoKey: z.string().min(1).max(200),
+    // Server-generated upload key only (audit Medium 2a): the photo upload
+    // route produces `listings/<uuid>.jpg`; clients must never invent keys
+    // pointing at other prefixes.
+    photoKey: z
+      .string()
+      .regex(
+        /^listings\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.jpg$/,
+      ),
     pickupWindowStart: z.iso.datetime(),
     pickupWindowEnd: z.iso.datetime(),
   })

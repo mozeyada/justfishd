@@ -149,6 +149,35 @@ describeWithDb('SellerAdminRepository (real Postgres)', () => {
     expect(documents.map((document) => document.id)).toEqual([own.id]);
   });
 
+  it('gets one document only when the seller owns it', async () => {
+    const db = drizzle(pool, { schema });
+    const owner = await seedSeller('pending', new Date('2026-11-24T02:00:00.000Z'));
+    const other = await seedSeller('pending', new Date('2026-11-24T03:00:00.000Z'));
+
+    const own = inserted(
+      await db
+        .insert(schema.sellerDocuments)
+        .values({
+          sellerAccountId: owner.id,
+          kind: 'fishing_authority',
+          storageKey: `docs/${randomUUID()}.pdf`,
+          mime: 'application/pdf',
+          sizeBytes: 1024,
+          checksum: 'abc',
+          validUntil: new Date('2027-01-01T00:00:00.000Z'),
+          uploadedBy: 'fake_user_sam',
+        })
+        .returning({ id: schema.sellerDocuments.id }),
+    );
+
+    const found = await repo.getDocument(owner.id, own.id);
+    expect(found?.id).toBe(own.id);
+    expect(found?.kind).toBe('fishing_authority');
+
+    await expect(repo.getDocument(other.id, own.id)).resolves.toBeUndefined();
+    await expect(repo.getDocument(owner.id, randomUUID())).resolves.toBeUndefined();
+  });
+
   it('moves a seller through the approved transitions with conditional updates', async () => {
     const seeded = await seedSeller('pending', new Date('2026-11-25T00:00:00.000Z'));
 

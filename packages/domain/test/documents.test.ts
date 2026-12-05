@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   DOCUMENT_MAX_BYTES,
   DOCUMENT_MIME_TYPES,
+  DOCUMENT_SIGNED_URL_TTL_SECONDS,
   isAllowedDocumentMime,
   isDocumentExpired,
+  sniffDocumentMime,
 } from '../src/documents.js';
 
 describe('isDocumentExpired', () => {
@@ -35,5 +37,34 @@ describe('document upload bounds', () => {
 
   it('caps uploads at 10 MB', () => {
     expect(DOCUMENT_MAX_BYTES).toBe(10_000_000);
+  });
+
+  it('signs document-view urls for five minutes only', () => {
+    expect(DOCUMENT_SIGNED_URL_TTL_SECONDS).toBe(300);
+  });
+});
+
+describe('sniffDocumentMime', () => {
+  const pdf = () => Uint8Array.from(Buffer.from('%PDF-1.4\nrest of file'));
+  const jpeg = () => Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+  const png = () => Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+
+  it('identifies each allowed format from its magic bytes', () => {
+    expect(sniffDocumentMime(pdf())).toBe('application/pdf');
+    expect(sniffDocumentMime(jpeg())).toBe('image/jpeg');
+    expect(sniffDocumentMime(png())).toBe('image/png');
+  });
+
+  it('ignores the declared type and reads the bytes', () => {
+    expect(sniffDocumentMime(png())).toBe('image/png');
+    expect(sniffDocumentMime(pdf())).toBe('application/pdf');
+  });
+
+  it('returns undefined for unknown or truncated content', () => {
+    expect(sniffDocumentMime(Uint8Array.from(Buffer.from('MZ\x90\x00')))).toBeUndefined();
+    expect(sniffDocumentMime(Uint8Array.from(Buffer.from('GIF89a')))).toBeUndefined();
+    expect(sniffDocumentMime(new Uint8Array(0))).toBeUndefined();
+    expect(sniffDocumentMime(Uint8Array.from([0xff, 0xd8]))).toBeUndefined();
+    expect(sniffDocumentMime(Uint8Array.from(Buffer.from('%PD')))).toBeUndefined();
   });
 });

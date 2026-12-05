@@ -7,6 +7,7 @@ export type AuditAction =
   | 'seller_rejected'
   | 'seller_paused'
   | 'seller_resumed'
+  | 'seller_document_viewed'
   | 'pickup_point_approved'
   | 'pickup_point_deactivated'
   | 'pickup_point_linked'

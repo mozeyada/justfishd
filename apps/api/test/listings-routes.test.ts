@@ -35,6 +35,7 @@ const LISTING_ID = '33333333-3333-4333-8333-333333333333';
 const VESSEL_ID = '44444444-4444-4444-8444-444444444444';
 const SPECIES_ID = '55555555-5555-4555-8555-555555555555';
 const POINT_ID = '66666666-6666-4666-8666-666666666666';
+const PHOTO_KEY = 'listings/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg';
 
 const samMembership = {
   isApprovedMember: (userId: string) => Promise.resolve(userId === 'fake_user_sam'),
@@ -55,7 +56,7 @@ function body(overrides: Partial<ListingBody> = {}): ListingBody {
     port: null,
     area: 'Moreton Bay',
     sizeNote: null,
-    photoKey: 'listings/abc.jpg',
+    photoKey: PHOTO_KEY,
     pickupWindowStart: '2026-11-29T03:00:00.000Z',
     pickupWindowEnd: '2026-11-29T09:00:00.000Z',
     ...overrides,
@@ -89,7 +90,7 @@ function listingRow(overrides: Partial<ListingRow> = {}): ListingRow {
     port: null,
     area: 'Moreton Bay',
     sizeNote: null,
-    photoKey: 'listings/abc.jpg',
+    photoKey: PHOTO_KEY,
     pickupWindowStart: new Date('2026-11-29T03:00:00.000Z'),
     pickupWindowEnd: new Date('2026-11-29T09:00:00.000Z'),
     displaySellerName: 'Sam Seafoods',
@@ -384,12 +385,12 @@ describe('public listing routes', () => {
   it('redirects the photo route to a short-lived signed URL without auth', async () => {
     const repo = memoryRepo([listingRow({ status: 'published' })]);
     const { app, storage } = await buildListingsApp(repo);
-    await storage.putObject('listings/abc.jpg', new Uint8Array(3).fill(1), 'image/jpeg');
+    await storage.putObject(PHOTO_KEY, new Uint8Array(3).fill(1), 'image/jpeg');
 
     const res = await app.inject({ method: 'GET', url: `/v1/listings/${LISTING_ID}/photo` });
 
     expect(res.statusCode).toBe(302);
-    expect(res.headers.location).toBe('https://storage.invalid/listings/abc.jpg?ttl=900');
+    expect(res.headers.location).toBe(`https://storage.invalid/${PHOTO_KEY}?ttl=900`);
     expect(res.headers['cache-control']).toBe('private, max-age=300');
 
     await app.close();
