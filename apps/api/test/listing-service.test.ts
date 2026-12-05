@@ -43,6 +43,8 @@ function pickupWindow(): { start: Date; end: Date } {
 const samMembership: SellerAccountResolverPort = {
   getSellerAccountIdByUser: (userId) =>
     Promise.resolve(userId === 'fake_user_sam' ? SELLER_ID : undefined),
+  getSellerAccountIdByUserAnyStatus: (userId) =>
+    Promise.resolve(userId === 'fake_user_sam' ? SELLER_ID : undefined),
 };
 
 function validPublishContext(): ListingPublishContext {

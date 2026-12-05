@@ -26,10 +26,12 @@ export interface ListingActor {
   role: Role;
 }
 
-// Seller-account resolution behind an approved membership (the seller
-// listing routes resolve the session user to their account through this).
+// Seller-account resolution for listing routes: any-status ownership so a
+// paused seller can still manage (cancel/close/list) their own listings;
+// publish stays blocked by the TB.5 eligibility check on seller status.
 export interface SellerAccountResolverPort {
   getSellerAccountIdByUser(userId: string): Promise<string | undefined>;
+  getSellerAccountIdByUserAnyStatus(userId: string): Promise<string | undefined>;
 }
 
 export interface SellerDocumentRepositoryPort {
@@ -558,7 +560,7 @@ export class ListingService implements ListingServicePort {
   }
 
   private async resolveSellerAccountId(userId: string): Promise<string> {
-    const sellerAccountId = await this.membership.getSellerAccountIdByUser(userId);
+    const sellerAccountId = await this.membership.getSellerAccountIdByUserAnyStatus(userId);
     if (sellerAccountId === undefined) {
       throw new AppError('NOT_FOUND', 'Seller account not found');
     }

@@ -1,4 +1,5 @@
 import {
+  AppError,
   errorEnvelopeSchema,
   listingBodySchema,
   listingCancelBodySchema,
@@ -10,7 +11,6 @@ import {
 import type { Role } from '@justfishd/domain';
 
 import type { AppInstance } from '../app.js';
-import { requireRole } from '../plugins/require-role.js';
 import type { SessionIdentity } from '../ports/identity-provider.js';
 import type { ListingActor, ListingServicePort } from '../services/listing-service.js';
 
@@ -25,7 +25,24 @@ declare module 'fastify' {
 // seller, current documents, permitted species, linked approved pickup
 // point) land in TB.5.
 export function sellerListingRoutes(app: AppInstance): void {
-  requireRole(app, 'seller');
+  // Ownership gate, not an approval gate (audit A-01): a paused seller keeps
+  // access to their own listings so they can still cancel or close them,
+  // while publish stays blocked by the TB.5 eligibility check on seller
+  // status. Founders and approved sellers pass via their resolved role;
+  // anyone else must hold a linked seller account in any status.
+  app.addHook('onRequest', async (request) => {
+    const role = await app.roleResolver.resolve(request.session);
+    request.role = role;
+    if (role !== 'buyer') {
+      return;
+    }
+    const sellerAccountId = await app.sellerAccountResolver.getSellerAccountIdByUserAnyStatus(
+      request.session.userId,
+    );
+    if (sellerAccountId === undefined) {
+      throw new AppError('FORBIDDEN', 'Requires a seller account');
+    }
+  });
 
   function actorOf(request: { session: SessionIdentity; role: Role }): ListingActor {
     return {

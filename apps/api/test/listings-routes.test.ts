@@ -32,6 +32,7 @@ const seller = { authorization: 'Bearer fake_seller_sam' };
 
 const SELLER_ID = '11111111-1111-4111-8111-111111111111';
 const LISTING_ID = '33333333-3333-4333-8333-333333333333';
+const DRAFT_ID = '99999999-9999-4999-8999-999999999999';
 const VESSEL_ID = '44444444-4444-4444-8444-444444444444';
 const SPECIES_ID = '55555555-5555-4555-8555-555555555555';
 const POINT_ID = '66666666-6666-4666-8666-666666666666';
@@ -47,6 +48,8 @@ function pickupWindow(): { start: Date; end: Date } {
 const samMembership = {
   isApprovedMember: (userId: string) => Promise.resolve(userId === 'fake_user_sam'),
   getSellerAccountIdByUser: (userId: string) =>
+    Promise.resolve(userId === 'fake_user_sam' ? SELLER_ID : undefined),
+  getSellerAccountIdByUserAnyStatus: (userId: string) =>
     Promise.resolve(userId === 'fake_user_sam' ? SELLER_ID : undefined),
 };
 
@@ -311,6 +314,7 @@ async function buildListingsApp(repo: MemoryListingRepo): Promise<{
   };
   const app = await buildApp(env, {
     sellerMembership: samMembership,
+    sellerAccountResolver: samMembership,
     auditWriter: audit,
     listingService: new ListingService(repo, audit, samMembership, documents, storage),
   });
@@ -587,6 +591,71 @@ describe('seller listing routes', () => {
 
     const anonymous = await app.inject({ method: 'GET', url: '/v1/seller/listings' });
     expect(anonymous.statusCode).toBe(401);
+
+    await app.close();
+  });
+
+  it('lets a paused seller cancel their own listing but not publish (A-01)', async () => {
+    const pausedMembership = {
+      isApprovedMember: () => Promise.resolve(false),
+      getSellerAccountIdByUser: () => Promise.resolve(undefined),
+      getSellerAccountIdByUserAnyStatus: (userId: string) =>
+        Promise.resolve(userId === 'fake_user_sam' ? SELLER_ID : undefined),
+    };
+    const repo = memoryRepo([
+      listingRow({ id: DRAFT_ID, status: 'draft' }),
+      listingRow({ status: 'published' }),
+    ]);
+    repo.publishContext = {
+      sellerStatus: 'paused',
+      vesselSymbols: ['L1'],
+      speciesSymbol: 'L1',
+      pickupPointStatus: 'approved',
+      pickupPointLinked: true,
+    };
+    const audit = new FakeAuditWriter();
+    const storage = new FakeStorageProvider();
+    const documents: SellerDocumentRepositoryPort = {
+      listBySeller: () =>
+        Promise.resolve([
+          { kind: 'fishing_authority', validUntil: new Date('2027-06-01T00:00:00.000Z') },
+          { kind: 'fisher_licence', validUntil: new Date('2027-06-01T00:00:00.000Z') },
+          { kind: 'safe_food_accreditation', validUntil: new Date('2027-06-01T00:00:00.000Z') },
+        ]),
+    };
+    const app = await buildApp(env, {
+      sellerMembership: pausedMembership,
+      sellerAccountResolver: pausedMembership,
+      auditWriter: audit,
+      listingService: new ListingService(repo, audit, pausedMembership, documents, storage),
+    });
+
+    const publish = await app.inject({
+      method: 'POST',
+      url: `/v1/seller/listings/${DRAFT_ID}/publish`,
+      headers: seller,
+    });
+    expect(publish.statusCode).toBe(400);
+    expect(publish.json()).toMatchObject({
+      code: 'PUBLISH_BLOCKED',
+      details: [{ code: 'seller_not_approved', kind: null }],
+    });
+    expect(repo.listings.find((row) => row.id === DRAFT_ID)?.status).toBe('draft');
+
+    const cancel = await app.inject({
+      method: 'POST',
+      url: `/v1/seller/listings/${LISTING_ID}/cancel`,
+      headers: seller,
+      payload: { reason: 'boat trouble' },
+    });
+    expect(cancel.statusCode).toBe(200);
+    expect(cancel.json()).toMatchObject({ status: 'cancelled' });
+    // A paused seller resolves as buyer: the audit records their real role.
+    expect(audit.entries.map((entry) => entry.action)).toEqual([
+      'listing_publish_blocked',
+      'listing_cancelled',
+    ]);
+    expect(audit.entries[1]).toMatchObject({ role: 'buyer', after: { status: 'cancelled' } });
 
     await app.close();
   });

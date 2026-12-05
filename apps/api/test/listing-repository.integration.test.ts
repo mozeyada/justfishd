@@ -428,6 +428,94 @@ describeWithDb('ListingRepository (real Postgres)', () => {
     await expect(repo.getPublishedPhotoKey(randomUUID())).resolves.toBeUndefined();
   });
 
+  it('hides published listings when the seller is paused (A-01)', async () => {
+    const seller = await seedSeller();
+    const species = await seedSpecies();
+    const vessel = await seedVessel(seller.id);
+    const point = await seedPoint(seller.id);
+    const photoKey = `listings/${randomUUID()}.jpg`;
+
+    const published = await repo.create({
+      sellerAccountId: seller.id,
+      vesselId: vessel.id,
+      speciesId: species.id,
+      pickupPointId: point.id,
+      content: content({ photoKey }),
+      display: displayCtx(),
+    });
+    await db
+      .update(schema.listings)
+      .set({ status: 'published' })
+      .where(eq(schema.listings.id, published.id));
+
+    await expect(repo.getPublishedDetail(published.id)).resolves.toBeDefined();
+    await expect(repo.getPublishedPhotoKey(published.id)).resolves.toBe(photoKey);
+
+    await db
+      .update(schema.sellerAccounts)
+      .set({ status: 'paused' })
+      .where(eq(schema.sellerAccounts.id, seller.id));
+
+    const page = await repo.listPublished({ after: undefined, limit: 50 });
+    expect(page.listings.map((row) => row.id)).not.toContain(published.id);
+    await expect(repo.getPublishedDetail(published.id)).resolves.toBeUndefined();
+    await expect(repo.getPublishedPhotoKey(published.id)).resolves.toBeUndefined();
+  });
+
+  it('hides published listings when the pickup point is inactive or unlinked (A-01)', async () => {
+    const seller = await seedSeller();
+    const other = await seedSeller();
+    const species = await seedSpecies();
+    const vessel = await seedVessel(seller.id);
+    // Proposed by another seller and only linked to ours through a
+    // seller_pickup_points row, so unlinking removes it from the catalogue.
+    const point = await seedPoint(other.id);
+    const link = inserted(
+      await db
+        .insert(schema.sellerPickupPoints)
+        .values({
+          sellerAccountId: seller.id,
+          pickupPointId: point.id,
+          permissionConfirmedAt: new Date('2026-11-20T00:00:00.000Z'),
+          confirmedBy: 'fake_user_zee',
+        })
+        .returning({ id: schema.sellerPickupPoints.id }),
+    );
+
+    const published = await repo.create({
+      sellerAccountId: seller.id,
+      vesselId: vessel.id,
+      speciesId: species.id,
+      pickupPointId: point.id,
+      content: content(),
+      display: displayCtx(),
+    });
+    await db
+      .update(schema.listings)
+      .set({ status: 'published' })
+      .where(eq(schema.listings.id, published.id));
+
+    await expect(repo.getPublishedDetail(published.id)).resolves.toBeDefined();
+
+    await db.delete(schema.sellerPickupPoints).where(eq(schema.sellerPickupPoints.id, link.id));
+    await expect(repo.getPublishedDetail(published.id)).resolves.toBeUndefined();
+
+    await db.insert(schema.sellerPickupPoints).values({
+      sellerAccountId: seller.id,
+      pickupPointId: point.id,
+      permissionConfirmedAt: new Date('2026-11-20T00:00:00.000Z'),
+      confirmedBy: 'fake_user_zee',
+    });
+    await db
+      .update(schema.pickupPoints)
+      .set({ status: 'inactive' })
+      .where(eq(schema.pickupPoints.id, point.id));
+
+    const page = await repo.listPublished({ after: undefined, limit: 50 });
+    expect(page.listings.map((row) => row.id)).not.toContain(published.id);
+    await expect(repo.getPublishedPhotoKey(published.id)).resolves.toBeUndefined();
+  });
+
   it('updates draft content conditionally and resets available grams', async () => {
     const seller = await seedSeller();
     const species = await seedSpecies();

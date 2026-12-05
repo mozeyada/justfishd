@@ -58,6 +58,12 @@ export interface ListingPublishContext {
   pickupPointLinked: boolean;
 }
 
+// §5.3: a listing's pickup point must be approved and linked to that seller
+// (proposer or confirmed link row). Public queries enforce this together
+// with seller approval, so pausing a seller or deactivating/unlinking a
+// point removes its listings from the catalogue (audit A-01).
+const pointLinkedToSeller = sql<boolean>`(${pickupPoints.proposedBySellerAccountId} = ${listings.sellerAccountId} OR EXISTS (SELECT 1 FROM ${sellerPickupPoints} WHERE ${sellerPickupPoints.pickupPointId} = ${pickupPoints.id} AND ${sellerPickupPoints.sellerAccountId} = ${listings.sellerAccountId}))`;
+
 export class ListingRepository {
   constructor(private readonly db: Db) {}
 
@@ -224,7 +230,8 @@ export class ListingRepository {
     return { listings: rows.slice(0, options.limit), hasMore: rows.length > options.limit };
   }
 
-  // Public feed: published listings with remaining stock only.
+  // Public feed: published listings with remaining stock, from approved
+  // sellers whose pickup point is still approved and linked to them.
   async listPublished(options: {
     after: { createdAt: Date; id: string } | undefined;
     limit: number;
@@ -232,10 +239,15 @@ export class ListingRepository {
     const rows = await this.db
       .select()
       .from(listings)
+      .innerJoin(sellerAccounts, eq(listings.sellerAccountId, sellerAccounts.id))
+      .innerJoin(pickupPoints, eq(listings.pickupPointId, pickupPoints.id))
       .where(
         and(
           eq(listings.status, 'published'),
           gt(listings.availableGrams, 0),
+          eq(sellerAccounts.status, 'approved'),
+          eq(pickupPoints.status, 'approved'),
+          pointLinkedToSeller,
           options.after === undefined
             ? undefined
             : sql`(${listings.createdAt}, ${listings.id}) < (${options.after.createdAt.toISOString()}::timestamptz, ${options.after.id}::uuid)`,
@@ -243,7 +255,10 @@ export class ListingRepository {
       )
       .orderBy(desc(listings.createdAt), desc(listings.id))
       .limit(options.limit + 1);
-    return { listings: rows.slice(0, options.limit), hasMore: rows.length > options.limit };
+    return {
+      listings: rows.slice(0, options.limit).map((row) => row.listings),
+      hasMore: rows.length > options.limit,
+    };
   }
 
   async getOwnedById(id: string, sellerAccountId: string): Promise<ListingRow | undefined> {
@@ -266,7 +281,16 @@ export class ListingRepository {
       .from(listings)
       .innerJoin(sellerAccounts, eq(listings.sellerAccountId, sellerAccounts.id))
       .innerJoin(species, eq(listings.speciesId, species.id))
-      .where(and(eq(listings.id, id), eq(listings.status, 'published')))
+      .innerJoin(pickupPoints, eq(listings.pickupPointId, pickupPoints.id))
+      .where(
+        and(
+          eq(listings.id, id),
+          eq(listings.status, 'published'),
+          eq(sellerAccounts.status, 'approved'),
+          eq(pickupPoints.status, 'approved'),
+          pointLinkedToSeller,
+        ),
+      )
       .limit(1);
     return rows[0];
   }
@@ -275,7 +299,17 @@ export class ListingRepository {
     const rows = await this.db
       .select({ photoKey: listings.photoKey })
       .from(listings)
-      .where(and(eq(listings.id, id), eq(listings.status, 'published')))
+      .innerJoin(sellerAccounts, eq(listings.sellerAccountId, sellerAccounts.id))
+      .innerJoin(pickupPoints, eq(listings.pickupPointId, pickupPoints.id))
+      .where(
+        and(
+          eq(listings.id, id),
+          eq(listings.status, 'published'),
+          eq(sellerAccounts.status, 'approved'),
+          eq(pickupPoints.status, 'approved'),
+          pointLinkedToSeller,
+        ),
+      )
       .limit(1);
     return rows[0]?.photoKey;
   }

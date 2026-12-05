@@ -29,4 +29,18 @@ export class PostgresSellerMembershipRepository implements SellerMembershipRepos
       .limit(1);
     return rows[0]?.sellerAccountId;
   }
+
+  // Ownership resolution without the approved-status filter: a paused seller
+  // keeps access to resources they own (e.g. cancelling their own listings),
+  // while approved-only gates still use getSellerAccountIdByUser.
+  async getSellerAccountIdByUserAnyStatus(userId: string): Promise<string | undefined> {
+    const rows = await this.db
+      .select({ sellerAccountId: sellerMembers.sellerAccountId })
+      .from(sellerMembers)
+      .innerJoin(sellerAccounts, eq(sellerMembers.sellerAccountId, sellerAccounts.id))
+      .innerJoin(users, eq(sellerMembers.userId, users.id))
+      .where(eq(users.authSubject, userId))
+      .limit(1);
+    return rows[0]?.sellerAccountId;
+  }
 }

@@ -28,6 +28,8 @@ const samMembership = {
   isApprovedMember: (userId: string) => Promise.resolve(userId === 'fake_user_sam'),
   getSellerAccountIdByUser: (userId: string) =>
     Promise.resolve(userId === 'fake_user_sam' ? SELLER_ID : undefined),
+  getSellerAccountIdByUserAnyStatus: (userId: string) =>
+    Promise.resolve(userId === 'fake_user_sam' ? SELLER_ID : undefined),
 };
 
 async function buildUploadsApp(): Promise<{
