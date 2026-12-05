@@ -11,6 +11,22 @@ permissions:
 jobs:
   quality:
     runs-on: ubuntu-latest
+    # Real Postgres for the API integration suite (rule 10 / audit Finding 2);
+    # a disposable database is migrated and truncated per test file.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: justfishd_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d justfishd_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,6 +48,13 @@ jobs:
         run: pnpm typecheck
       - name: Tests
         run: pnpm test
+      - name: API integration tests (real Postgres)
+        working-directory: apps/api
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/justfishd_test
+        # Integration files truncate shared tables, so they must not run in
+        # parallel workers.
+        run: pnpm exec vitest run --fileParallelism=false
       - name: Dependency audit (fail on high)
         run: pnpm audit --audit-level high
       - name: Secret scan
