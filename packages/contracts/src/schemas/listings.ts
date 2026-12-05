@@ -59,6 +59,21 @@ export const listingBodySchema = z
     (body) => new Date(body.pickupWindowEnd).getTime() > new Date(body.pickupWindowStart).getTime(),
     { message: 'pickupWindowEnd must be after pickupWindowStart', path: ['pickupWindowEnd'] },
   )
+  // L5: the pickup window is 60-240 minutes — enforced at the schema so Stage C
+  // reservations can depend on it.
+  .refine(
+    (body) => {
+      const start = new Date(body.pickupWindowStart).getTime();
+      const end = new Date(body.pickupWindowEnd).getTime();
+      const minutes = (end - start) / 60_000;
+      return minutes >= 60 && minutes <= 240;
+    },
+    { message: 'pickupWindow must be between 60 and 240 minutes (L5)', path: ['pickupWindowEnd'] },
+  )
+  .refine((body) => new Date(body.pickupWindowStart).getTime() > Date.now(), {
+    message: 'pickupWindowStart must be in the future',
+    path: ['pickupWindowStart'],
+  })
   .strict();
 
 export type ListingBody = z.infer<typeof listingBodySchema>;

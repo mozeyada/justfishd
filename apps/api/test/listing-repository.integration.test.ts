@@ -124,6 +124,9 @@ describeWithDb('ListingRepository (real Postgres)', () => {
   }
 
   function content(overrides: Partial<ListingContentInput> = {}): ListingContentInput {
+    // L5: windows must be 60-240 minutes and start in the future; generated
+    // relative to now so a future schema/route validation never rejects them.
+    const base = Date.now() + 24 * 60 * 60 * 1000;
     return {
       totalGrams: 20_000,
       minGrams: 500,
@@ -134,8 +137,8 @@ describeWithDb('ListingRepository (real Postgres)', () => {
       area: 'Moreton Bay',
       sizeNote: null,
       photoKey: `listings/${randomUUID()}.jpg`,
-      pickupWindowStart: new Date('2026-11-29T03:00:00.000Z'),
-      pickupWindowEnd: new Date('2026-11-29T09:00:00.000Z'),
+      pickupWindowStart: new Date(base),
+      pickupWindowEnd: new Date(base + 2 * 60 * 60 * 1000),
       ...overrides,
     };
   }

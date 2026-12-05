@@ -33,6 +33,13 @@ const SPECIES_ID = '55555555-5555-4555-8555-555555555555';
 const POINT_ID = '66666666-6666-4666-8666-666666666666';
 const PHOTO_KEY = 'listings/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg';
 
+// L5: windows must be 60-240 minutes and start in the future; fixtures are
+// generated relative to now so the schema refinements never reject them.
+function pickupWindow(): { start: Date; end: Date } {
+  const base = Date.now() + 24 * 60 * 60 * 1000;
+  return { start: new Date(base), end: new Date(base + 2 * 60 * 60 * 1000) };
+}
+
 const samMembership: SellerAccountResolverPort = {
   getSellerAccountIdByUser: (userId) =>
     Promise.resolve(userId === 'fake_user_sam' ? SELLER_ID : undefined),
@@ -73,8 +80,8 @@ function body(overrides: Partial<ListingBody> = {}): ListingBody {
     area: 'Moreton Bay',
     sizeNote: null,
     photoKey: PHOTO_KEY,
-    pickupWindowStart: '2026-11-29T03:00:00.000Z',
-    pickupWindowEnd: '2026-11-29T09:00:00.000Z',
+    pickupWindowStart: pickupWindow().start.toISOString(),
+    pickupWindowEnd: pickupWindow().end.toISOString(),
     ...overrides,
   };
 }
@@ -109,8 +116,8 @@ function listingRow(overrides: Partial<ListingRow> = {}): ListingRow {
     area: 'Moreton Bay',
     sizeNote: null,
     photoKey: PHOTO_KEY,
-    pickupWindowStart: new Date('2026-11-29T03:00:00.000Z'),
-    pickupWindowEnd: new Date('2026-11-29T09:00:00.000Z'),
+    pickupWindowStart: pickupWindow().start,
+    pickupWindowEnd: pickupWindow().end,
     displaySellerName: 'Sam Seafoods',
     displayBoatName: null,
     displayVesselName: 'Samurai II',
