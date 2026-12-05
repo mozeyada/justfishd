@@ -539,6 +539,24 @@ export class ListingService implements ListingServicePort {
     }
     const updated = await this.repository.transitionStatus(listingId, sellerAccountId, from, to);
     if (updated === undefined) {
+      // A-06: the optimistic entry above claimed the target status; the
+      // conditional update lost to a concurrent change, so record the
+      // actual state in a corrective entry before failing.
+      const actual = await this.repository.getOwnedById(listingId, sellerAccountId);
+      await this.auditWriter.write({
+        actorId: actor.userId,
+        actorEmail: actor.email,
+        role: actor.role,
+        action,
+        target,
+        entityType: 'listing',
+        entityId: listingId,
+        before: actual === undefined ? null : { status: actual.status },
+        after: null,
+        requestId,
+        ip,
+        at: new Date(),
+      });
       throw new AppError(
         'INVALID_LISTING_STATUS_TRANSITION',
         `Listing status changed concurrently; expected ${from}`,

@@ -169,7 +169,7 @@ describe('SpeciesService adminUpsert', () => {
     expect(audit.entries).toHaveLength(0);
   });
 
-  it('reports a lost create race as SPECIES_EXISTS', async () => {
+  it('reports a lost create race as SPECIES_EXISTS and corrects the optimistic entry (A-06)', async () => {
     const repo = memoryRepo();
     repo.create = () => Promise.resolve({ status: 'name_exists' });
     const audit = new FakeAuditWriter();
@@ -186,7 +186,17 @@ describe('SpeciesService adminUpsert', () => {
     ).rejects.toSatisfy(
       (error: unknown) => error instanceof AppError && error.code === 'SPECIES_EXISTS',
     );
-    expect(audit.entries).toHaveLength(1);
+    expect(audit.entries).toHaveLength(2);
+    expect(audit.entries[0]).toMatchObject({
+      action: 'species_created',
+      before: null,
+      after: { name: 'Snapper', active: true },
+    });
+    expect(audit.entries[1]).toMatchObject({
+      action: 'species_created',
+      before: null,
+      after: null,
+    });
   });
 
   it('updates a species and audits before and after states', async () => {
@@ -268,6 +278,42 @@ describe('SpeciesService adminUpsert', () => {
       (error: unknown) => error instanceof AppError && error.code === 'SPECIES_EXISTS',
     );
   });
+
+  it.each([
+    ['name_exists', 'SPECIES_EXISTS'],
+    ['not_found', 'NOT_FOUND'],
+  ] as const)(
+    'reports a lost update race (%s) and corrects the optimistic entry (A-06)',
+    async (repoStatus, errorCode) => {
+      const repo = memoryRepo([speciesRow()]);
+      repo.update = () => Promise.resolve({ status: repoStatus });
+      const audit = new FakeAuditWriter();
+
+      await expect(
+        service(repo, audit).adminUpsert(
+          founder,
+          SPECIES_ID,
+          { name: 'Snapper', active: false, handlingNote: null, cookingTip: null, symbol: null },
+          'req-6b',
+          '127.0.0.1',
+          '/t',
+        ),
+      ).rejects.toSatisfy(
+        (error: unknown) => error instanceof AppError && error.code === errorCode,
+      );
+      expect(audit.entries).toHaveLength(2);
+      expect(audit.entries[0]).toMatchObject({
+        action: 'species_updated',
+        before: { name: 'Snapper', active: true },
+        after: { name: 'Snapper', active: false },
+      });
+      expect(audit.entries[1]).toMatchObject({
+        action: 'species_updated',
+        before: { name: 'Snapper', active: true },
+        after: null,
+      });
+    },
+  );
 
   it('fails closed: an audit-write failure aborts the creation', async () => {
     const repo = memoryRepo();

@@ -378,7 +378,18 @@ describe('SellerAdminService transitions', () => {
         error.code === 'INVALID_SELLER_STATUS_TRANSITION' &&
         error.message.includes('concurrently'),
     );
-    expect(audit.entries).toHaveLength(1);
+    expect(audit.entries).toHaveLength(2);
+    // The attempt entry claims the target status; the corrective entry
+    // records the state that actually persisted (A-06).
+    expect(audit.entries[0]).toMatchObject({
+      action: 'seller_approved',
+      after: { status: 'approved' },
+    });
+    expect(audit.entries[1]).toMatchObject({
+      action: 'seller_approved',
+      before: { status: 'pending' },
+      after: null,
+    });
   });
 
   it('does not audit a transition for an unknown seller', async () => {

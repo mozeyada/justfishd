@@ -512,7 +512,18 @@ describe('ListingService transitions', () => {
         error.code === 'INVALID_LISTING_STATUS_TRANSITION' &&
         error.message.includes('concurrently'),
     );
-    expect(audit.entries).toHaveLength(1);
+    expect(audit.entries).toHaveLength(2);
+    // The attempt entry claims the target status; the corrective entry
+    // records the state that actually persisted (A-06).
+    expect(audit.entries[0]).toMatchObject({
+      action: 'listing_published',
+      after: { status: 'published' },
+    });
+    expect(audit.entries[1]).toMatchObject({
+      action: 'listing_published',
+      before: { status: 'draft' },
+      after: null,
+    });
   });
 
   it('closes a published listing', async () => {

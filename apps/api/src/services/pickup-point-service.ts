@@ -250,6 +250,22 @@ export class PickupPointService implements PickupPointServicePort {
       confirmedBy: actor.userId,
     });
     if (result === undefined) {
+      // A-06: correct the optimistic entry with the state that actually won.
+      const actual = await this.repository.getPoint(pointId);
+      await this.auditWriter.write({
+        actorId: actor.userId,
+        actorEmail: actor.email,
+        role: actor.role,
+        action: 'pickup_point_approved',
+        target,
+        entityType: 'pickup_point',
+        entityId: pointId,
+        before: actual === undefined ? null : { status: actual.status },
+        after: null,
+        requestId,
+        ip,
+        at: new Date(),
+      });
       throw new AppError(
         'INVALID_PICKUP_POINT_STATUS_TRANSITION',
         `Pickup point status changed concurrently; expected ${from}`,
@@ -297,6 +313,22 @@ export class PickupPointService implements PickupPointServicePort {
 
     const updated = await this.repository.transitionStatus(pointId, from, 'inactive');
     if (updated === undefined) {
+      // A-06: correct the optimistic entry with the state that actually won.
+      const actual = await this.repository.getPoint(pointId);
+      await this.auditWriter.write({
+        actorId: actor.userId,
+        actorEmail: actor.email,
+        role: actor.role,
+        action: 'pickup_point_deactivated',
+        target,
+        entityType: 'pickup_point',
+        entityId: pointId,
+        before: actual === undefined ? null : { status: actual.status },
+        after: null,
+        requestId,
+        ip,
+        at: new Date(),
+      });
       throw new AppError(
         'INVALID_PICKUP_POINT_STATUS_TRANSITION',
         `Pickup point status changed concurrently; expected ${from}`,
@@ -317,6 +349,11 @@ export class PickupPointService implements PickupPointServicePort {
     const point = await this.repository.getPoint(pointId);
     if (point === undefined) {
       throw new AppError('NOT_FOUND', 'Pickup point not found');
+    }
+    // A-06: validate the link target before auditing so a missing seller
+    // account never leaves a link attempt entry.
+    if (!(await this.repository.sellerExists(sellerAccountId))) {
+      throw new AppError('NOT_FOUND', 'Seller account not found');
     }
     const allowed = point.status === 'approved';
 
@@ -342,10 +379,6 @@ export class PickupPointService implements PickupPointServicePort {
       );
     }
 
-    if (!(await this.repository.sellerExists(sellerAccountId))) {
-      throw new AppError('NOT_FOUND', 'Seller account not found');
-    }
-
     const result = await this.repository.createLink({
       sellerAccountId,
       pickupPointId: pointId,
@@ -353,6 +386,22 @@ export class PickupPointService implements PickupPointServicePort {
       evidenceNote,
     });
     if (result.status === 'duplicate') {
+      // A-06: correct the optimistic entry — the link already existed, so
+      // record the refusal against the point's actual state.
+      await this.auditWriter.write({
+        actorId: actor.userId,
+        actorEmail: actor.email,
+        role: actor.role,
+        action: 'pickup_point_linked',
+        target,
+        entityType: 'pickup_point',
+        entityId: pointId,
+        before: { status: point.status },
+        after: null,
+        requestId,
+        ip,
+        at: new Date(),
+      });
       throw new AppError(
         'PICKUP_POINT_LINK_EXISTS',
         'Seller is already linked to this pickup point',

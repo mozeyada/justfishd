@@ -165,6 +165,9 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   const app = Fastify({
     logger: buildLoggerOptions(env),
     genReqId: requestIdGenerator,
+    // Railway's front proxy terminates TLS and sets X-Forwarded-For; trust
+    // it so audit logs record the real client IP (A-07).
+    trustProxy: true,
   }).withTypeProvider<ZodTypeProvider>();
 
   app.setValidatorCompiler(validatorCompiler);

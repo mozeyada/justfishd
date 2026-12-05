@@ -107,15 +107,18 @@ export class SpeciesService implements SpeciesServicePort {
 
     if (speciesId === undefined) {
       // Name conflicts are validation-level denials (the founder gate audit
-      // already recorded the access); the creation audit records the change.
+      // already recorded the access).
       const existing = await this.repository.getByName(body.name);
       if (existing !== undefined) {
         throw new AppError('SPECIES_EXISTS', `A species named '${body.name}' already exists`);
       }
+      // A-06 / TECH-DESIGN §8: optimistic attempt entry before the write so
+      // an audit-store failure aborts with no state change (fail-closed); a
+      // lost create race is corrected with an `after: null` entry.
       await this.writeAudit(
         actor,
         'species_created',
-        speciesId,
+        undefined,
         null,
         input,
         requestId,
@@ -124,6 +127,16 @@ export class SpeciesService implements SpeciesServicePort {
       );
       const result = await this.repository.create(input);
       if (result.status === 'name_exists') {
+        await this.writeAudit(
+          actor,
+          'species_created',
+          undefined,
+          null,
+          null,
+          requestId,
+          ip,
+          target,
+        );
         throw new AppError('SPECIES_EXISTS', `A species named '${body.name}' already exists`);
       }
       return toAdmin(result.row);
@@ -156,10 +169,27 @@ export class SpeciesService implements SpeciesServicePort {
       target,
     );
     const result = await this.repository.update(speciesId, input);
-    if (result.status === 'name_exists') {
-      throw new AppError('SPECIES_EXISTS', `A species named '${body.name}' already exists`);
-    }
-    if (result.status === 'not_found') {
+    if (result.status === 'name_exists' || result.status === 'not_found') {
+      // A-06: correct the optimistic entry — the change did not happen.
+      await this.writeAudit(
+        actor,
+        'species_updated',
+        speciesId,
+        {
+          name: current.name,
+          active: current.active,
+          handlingNote: current.handlingNote,
+          cookingTip: current.cookingTip,
+          symbol: current.symbol,
+        },
+        null,
+        requestId,
+        ip,
+        target,
+      );
+      if (result.status === 'name_exists') {
+        throw new AppError('SPECIES_EXISTS', `A species named '${body.name}' already exists`);
+      }
       throw new AppError('NOT_FOUND', 'Species not found');
     }
     return toAdmin(result.row);
@@ -170,7 +200,7 @@ export class SpeciesService implements SpeciesServicePort {
     action: AuditAction,
     speciesId: string | undefined,
     before: object | null,
-    after: object,
+    after: object | null,
     requestId: string,
     ip: string,
     target: string,

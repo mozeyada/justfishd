@@ -434,7 +434,18 @@ describe('PickupPointService admin flows', () => {
         error.code === 'INVALID_PICKUP_POINT_STATUS_TRANSITION' &&
         error.message.includes('concurrently'),
     );
-    expect(audit.entries).toHaveLength(1);
+    expect(audit.entries).toHaveLength(2);
+    // The attempt entry claims the target status; the corrective entry
+    // records the state that actually persisted (A-06).
+    expect(audit.entries[0]).toMatchObject({
+      action: 'pickup_point_approved',
+      after: { status: 'approved' },
+    });
+    expect(audit.entries[1]).toMatchObject({
+      action: 'pickup_point_approved',
+      before: { status: 'proposed' },
+      after: null,
+    });
   });
 
   it('deactivates a proposed point (refusal) and an approved point (revoke)', async () => {
@@ -535,7 +546,7 @@ describe('PickupPointService admin flows', () => {
     expect(audit.entries[0]).toMatchObject({ action: 'pickup_point_linked', after: null });
   });
 
-  it('reports an unknown link target as NOT_FOUND after auditing the attempt', async () => {
+  it('reports an unknown link target as NOT_FOUND without auditing (A-06)', async () => {
     const repo = memoryRepo([pointRow({ status: 'approved' })]);
     const audit = new FakeAuditWriter();
 
@@ -553,20 +564,31 @@ describe('PickupPointService admin flows', () => {
       (error: unknown) => error instanceof AppError && error.code === 'NOT_FOUND',
     );
     expect(repo.links).toHaveLength(0);
-    expect(audit.entries).toHaveLength(1);
+    expect(audit.entries).toHaveLength(0);
   });
 
-  it('reports a duplicate link as a conflict', async () => {
+  it('reports a duplicate link as a conflict and corrects the optimistic entry (A-06)', async () => {
     const repo = memoryRepo([pointRow({ status: 'approved' })], [linkRow()]);
+    const audit = new FakeAuditWriter();
 
     await expect(
-      service(repo).link(founder, POINT_ID, SELLER_ID, 'again', 'req-10', '127.0.0.1', '/t'),
+      service(repo, audit).link(founder, POINT_ID, SELLER_ID, 'again', 'req-10', '127.0.0.1', '/t'),
     ).rejects.toSatisfy(
       (error: unknown) =>
         error instanceof AppError &&
         error.code === 'PICKUP_POINT_LINK_EXISTS' &&
         error.statusCode === 409,
     );
+    expect(audit.entries).toHaveLength(2);
+    expect(audit.entries[0]).toMatchObject({
+      action: 'pickup_point_linked',
+      after: { sellerAccountId: SELLER_ID, evidenceNote: 'again' },
+    });
+    expect(audit.entries[1]).toMatchObject({
+      action: 'pickup_point_linked',
+      before: { status: 'approved' },
+      after: null,
+    });
   });
 
   it('fails closed: an audit-write failure aborts the approval before any change', async () => {

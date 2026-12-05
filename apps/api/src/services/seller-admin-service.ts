@@ -321,6 +321,22 @@ export class SellerAdminService implements SellerAdminServicePort {
       to === 'approved' ? actor.userId : undefined,
     );
     if (updated === undefined) {
+      // A-06: correct the optimistic entry with the state that actually won.
+      const actual = await this.repository.getSeller(sellerId);
+      await this.auditWriter.write({
+        actorId: actor.userId,
+        actorEmail: actor.email,
+        role: actor.role,
+        action: ACTIONS[kind],
+        target,
+        entityType: 'seller_account',
+        entityId: sellerId,
+        before: actual === undefined ? null : { status: actual.status },
+        after: null,
+        requestId,
+        ip,
+        at: new Date(),
+      });
       throw new AppError(
         'INVALID_SELLER_STATUS_TRANSITION',
         `Seller status changed concurrently; expected ${from}`,
