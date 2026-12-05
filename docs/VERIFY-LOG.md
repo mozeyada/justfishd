@@ -236,6 +236,18 @@ Facts:
 
 Implications: the cross-spawn override stays until eslint's own dependency floor moves to a ≥14-day-old patched version; then the override can be dropped. The 3 moderate findings are tracked as assessed-and-deferred, not ignored.
 
+### V-CI-AUDIT addendum — the 1 low finding (audit A-13, 6 December 2026)
+
+- Trigger: the independent audit noted `pnpm audit` reports 1 low + 3 moderate while the log recorded only the 3 moderate. Re-ran `pnpm audit` on 2026-12-06: 1 low + 3 moderate confirmed.
+
+Facts:
+
+1. **Low: minimatch GHSA-3924-r96c-gp9w** ("Proto Key Bypasses Cache-Key Weighting in minimatch's Shared Matcher Cache"). Vulnerable `>=11.0.6 <=11.0.9`, patched `>=11.0.10`. Installed copy: minimatch 11.0.9 via `eslint@10.14.0 → @eslint/config-array@0.23.6` (declared range `^11.0.5`) — dev-time lint tooling only; no runtime path (the runtime minimatch 10.2.6 copy is the two moderate findings already recorded).
+2. **Patched version age:** minimatch 11.0.10 published 2026-11-30T19:39:15Z (npm `time` field) — 6 days old on 2026-12-06, inside the rule-11 14-day window, so no bump without approval (same exception pattern as cross-spawn).
+3. **Deferral:** assessed-and-deferred. The fix is an in-range `overrides: { minimatch: 11.0.10 }` in `pnpm-workspace.yaml`; eligible from 2026-12-14, or earlier with Zeyada's approval.
+
+Implications: no action until 2026-12-14 (or an approved exception); the low severity, dev-only path and in-range patch make this a scheduled bump, not a risk item.
+
 ## V-RATE-LIMIT — @fastify/rate-limit for upload routes (audit A-11, 6 December 2026)
 
 - Verified: 2026-12-06, by AI (Qoder), before writing any rate-limit integration code.
