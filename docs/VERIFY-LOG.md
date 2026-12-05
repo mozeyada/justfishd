@@ -236,6 +236,27 @@ Facts:
 
 Implications: the cross-spawn override stays until eslint's own dependency floor moves to a ≥14-day-old patched version; then the override can be dropped. The 3 moderate findings are tracked as assessed-and-deferred, not ignored.
 
+## V-RATE-LIMIT — @fastify/rate-limit for upload routes (audit A-11, 6 December 2026)
+
+- Verified: 2026-12-06, by AI (Qoder), before writing any rate-limit integration code.
+- Sources (fetched 2026-12-06):
+  - Official README: https://github.com/fastify/fastify-rate-limit (compatibility table, options, per-route configuration, custom error handling)
+  - npm registry metadata: `npm view @fastify/rate-limit` (`time` field, `peerDependencies`, `engines`)
+  - Installed package source `node_modules/@fastify/rate-limit@11.3.0/index.js` + `types/index.d.ts` (post-install inspection)
+
+Facts:
+
+1. **Release age (rule 11):** `@fastify/rate-limit@11.3.0` published `2026-11-20T18:38:25.058Z` (npm `time` field) — 16 days old on 2026-12-06, outside the 14-day window. Pinned exact (`--save-exact`).
+2. **Fastify v5 compatible.** README compatibility table: "Plugin version `>=10.x` → Fastify version `^5.x`"; our api runs Fastify 5.12.8. No `peerDependencies` and no `engines` declared by the package (npm metadata shows both empty).
+3. **Mechanism.** "This plugin will add an `onRequest` hook to check if a client (based on their IP address) has made too many requests in the given `timeWindow`." Defaults: `max` 1000, `timeWindow` `1000 * 60` ms.
+4. **Keying and proxies.** Default `keyGenerator` is `(request) => normalizeIP(request.ip, ipv6Subnet)`; "the IP is resolved by fastify using `request.connection.remoteAddress` or `request.headers['x-forwarded-for']` if [trustProxy] option is enabled". We enable `trustProxy: true` (audit A-07), so Railway's `X-Forwarded-For` yields real client IPs per route.
+5. **Default over-limit response** is `{statusCode: 429, error: 'Too Many Requests', message: 'Rate limit exceeded, retry in 1 minute'}`. "You can change the response by providing a callback to `errorResponseBuilder` or setting a custom error handler." Installed source (index.js line 384): the plugin sets the limit headers on the reply, then `throw params.errorResponseBuilder(req, respCtx)` with `respCtx = {statusCode: 429, ban, max, ttl, after}` — so a builder that throws our typed `AppError` lands in the app's shared error handler and emits the standard envelope while the plugin's headers are preserved.
+6. **Per-route override.** Routes may declare `config: { rateLimit: { max, timeWindow, … } }`; installed source merges it over the global params (`mergeParams(globalParams, routeOptions.config.rateLimit, …)`) and gives the route its own child store — a route with its own config uses the merged config instead of the global one.
+7. **Headers.** On exceeding: `x-ratelimit-limit`, `x-ratelimit-remaining: 0`, `x-ratelimit-reset`, and `retry-after` (seconds, from `ttlInSeconds`).
+8. **Store.** In-memory per-process store by default (LRU); a Redis store is available for multi-instance deployments (needs `ioredis`). Single-instance staging/pilot is fine with the default; record here before scaling out.
+
+Implications for JustFishd: upload routes get a stricter per-route limit (20/min/IP) and every other route a global default (300/min/IP); both fail with the typed `RATE_LIMITED` envelope (new error code, HTTP 429). Documented in TECH-DESIGN §8.
+
 ## Pending (no code until entries exist)
 
 | ID | Item | Owner | Due |

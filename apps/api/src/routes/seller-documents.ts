@@ -29,6 +29,11 @@ export function sellerDocumentRoutes(app: AppInstance): void {
   app.post(
     '/uploads/documents',
     {
+      // A-11: upload bodies are up to DOCUMENT_MAX_BYTES, so the per-route
+      // limit is far below the global default.
+      config: {
+        rateLimit: { max: 20, timeWindow: 60_000 },
+      },
       // preParsing runs before content parsing, so unsupported media types
       // (docx, missing header) get the typed INVALID_DOCUMENT error instead
       // of a generic parser 415. Route-level: the record/list routes below
@@ -48,6 +53,7 @@ export function sellerDocumentRoutes(app: AppInstance): void {
           401: errorEnvelopeSchema,
           403: errorEnvelopeSchema,
           404: errorEnvelopeSchema,
+          429: errorEnvelopeSchema,
         },
       },
     },

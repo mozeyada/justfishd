@@ -20,6 +20,10 @@ describe('AppError', () => {
     expect(error.statusCode).toBe(410);
   });
 
+  it('maps RATE_LIMITED to 429 (A-11)', () => {
+    expect(ERROR_CODE_STATUS.RATE_LIMITED).toBe(429);
+  });
+
   it('preserves details', () => {
     const details = { field: 'quantity', issue: 'negative' };
     const error = new AppError('VALIDATION_FAILED', 'bad input', { details });

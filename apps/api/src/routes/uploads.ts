@@ -32,6 +32,11 @@ export function uploadRoutes(app: AppInstance): void {
   app.post(
     '/uploads/photos',
     {
+      // A-11: photo bodies are expensive (pixel checks + resize), so the
+      // per-route limit is far below the global default.
+      config: {
+        rateLimit: { max: 20, timeWindow: 60_000 },
+      },
       schema: {
         response: {
           201: photoUploadResponseSchema,
@@ -39,6 +44,7 @@ export function uploadRoutes(app: AppInstance): void {
           401: errorEnvelopeSchema,
           403: errorEnvelopeSchema,
           404: errorEnvelopeSchema,
+          429: errorEnvelopeSchema,
         },
       },
     },

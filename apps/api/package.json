@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@clerk/backend": "3.29.0",
+    "@fastify/rate-limit": "11.3.0",
     "@fastify/swagger": "9.9.3",
     "@justfishd/contracts": "workspace:*",
     "@justfishd/domain": "workspace:*",

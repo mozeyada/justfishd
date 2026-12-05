@@ -3,6 +3,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import Fastify from 'fastify';
 import type { FastifyBaseLogger, FastifyError, FastifyInstance } from 'fastify';
 import { fastifySwagger } from '@fastify/swagger';
+import fastifyRateLimit from '@fastify/rate-limit';
 import {
   serializerCompiler,
   validatorCompiler,
@@ -127,6 +128,8 @@ export interface BuildAppOptions {
   documentService?: SellerDocumentServicePort;
   eligibilityService?: SellerEligibilityServicePort;
   documentUploadService?: DocumentUploadServicePort;
+  // Tests inject tiny limits; production uses the defaults below (A-11).
+  rateLimit?: { max?: number; timeWindow?: number };
 }
 
 function createIdentityProvider(env: Env): IdentityProviderPort {
@@ -240,6 +243,20 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   });
 
   registerAuth(app, { identityProvider, publicPaths: PUBLIC_PATHS });
+
+  // A-11: per-IP rate limiting. Every route gets the global default; the two
+  // upload routes declare a stricter per-route config. The plugin sets the
+  // limit headers and throws the errorResponseBuilder result, so the builder
+  // throws our typed AppError — the shared error handler below then emits the
+  // standard RATE_LIMITED envelope (the plugin's default builder returns a
+  // plain object, which would fall through to a 500). Evidence: V-RATE-LIMIT.
+  await app.register(fastifyRateLimit, {
+    max: options.rateLimit?.max ?? 300,
+    timeWindow: options.rateLimit?.timeWindow ?? 60_000,
+    errorResponseBuilder: (_request, context) => {
+      throw new AppError('RATE_LIMITED', `Rate limit exceeded, retry in ${context.after}`);
+    },
+  });
 
   // Photo uploads arrive as raw image bodies (no multipart dependency — rule
   // 11). A small slack above the domain cap so the service owns the exact
