@@ -3,9 +3,10 @@ import { z } from 'zod';
 import { sellerPrimaryMethodSchema, sellerStatusSchema } from './admin-sellers.js';
 
 // Seller-editable profile fields (TB.4). Legal name and ABN are founder-
-// verified identity data and are never seller-editable; the D-LC override is
-// founder-reviewable but seller-set, within the locked bounds (0–72 h,
-// A$0–A$50) that apply to future orders only.
+// verified identity data and are never seller-editable; the D-LC cancellation
+// policy is founder-set too (F-1, refined 2026-12-06: founders make policy
+// changes through the audited admin endpoint — sellers see the policy
+// read-only in this response).
 export const sellerProfileBodySchema = z
   .object({
     displayName: z.string().min(1).max(120),
@@ -14,8 +15,6 @@ export const sellerProfileBodySchema = z
     port: z.string().min(1).max(120).nullable(),
     primaryMethod: sellerPrimaryMethodSchema,
     bio: z.string().max(1000).nullable(),
-    cancelCutoffHours: z.number().int().min(0).max(72),
-    cancelPenaltyCents: z.number().int().min(0).max(5000),
   })
   .strict();
 
@@ -26,6 +25,9 @@ export type SellerProfileBody = z.infer<typeof sellerProfileBodySchema>;
 // error on unknown keys instead of stripping them.
 export const sellerProfileSchema = z.object({
   ...sellerProfileBodySchema.shape,
+  // Read-only: the D-LC policy is founder-set (F-1).
+  cancelCutoffHours: z.number().int().min(0).max(72),
+  cancelPenaltyCents: z.number().int().min(0).max(5000),
   abn: z.string(),
   legalName: z.string(),
   status: sellerStatusSchema,

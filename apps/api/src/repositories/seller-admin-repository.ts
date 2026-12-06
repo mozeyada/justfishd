@@ -89,4 +89,29 @@ export class SellerAdminRepository {
       .returning();
     return rows[0];
   }
+
+  // Conditional policy update (F-1): the WHERE clause pins the reviewed
+  // values, so a concurrent change loses instead of overwriting (A-06).
+  async updateCancellationPolicy(
+    id: string,
+    expected: { cancelCutoffHours: number; cancelPenaltyCents: bigint },
+    next: { cancelCutoffHours: number; cancelPenaltyCents: bigint },
+  ): Promise<SellerAccountRow | undefined> {
+    const rows = await this.db
+      .update(sellerAccounts)
+      .set({
+        cancelCutoffHours: next.cancelCutoffHours,
+        cancelPenaltyCents: next.cancelPenaltyCents,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(sellerAccounts.id, id),
+          eq(sellerAccounts.cancelCutoffHours, expected.cancelCutoffHours),
+          eq(sellerAccounts.cancelPenaltyCents, expected.cancelPenaltyCents),
+        ),
+      )
+      .returning();
+    return rows[0];
+  }
 }

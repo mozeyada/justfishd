@@ -118,6 +118,7 @@ function stubRepository(
       sellers[index] = updated;
       return Promise.resolve(updated);
     },
+    updateCancellationPolicy: () => Promise.resolve(undefined),
   };
 }
 

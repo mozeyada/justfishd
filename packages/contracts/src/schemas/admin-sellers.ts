@@ -97,3 +97,16 @@ export const sellerPauseBodySchema = z
     reason: z.string().min(1).max(500).optional(),
   })
   .strict();
+
+// Founder-only D-LC cancellation-policy override (F-1): sellers see the
+// policy read-only; founders change it within the locked bounds (0–72 h,
+// A$0–A$50), audited, applying to future orders only. cancelPenaltyCents is
+// an integer JSON number, not a bigint: JSON cannot carry bigint values.
+export const sellerCancellationPolicyBodySchema = z
+  .object({
+    cancelCutoffHours: z.number().int().min(0).max(72),
+    cancelPenaltyCents: z.number().int().min(0).max(5000),
+  })
+  .strict();
+
+export type SellerCancellationPolicyBody = z.infer<typeof sellerCancellationPolicyBodySchema>;

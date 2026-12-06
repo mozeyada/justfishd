@@ -17,8 +17,6 @@ export interface SellerProfileRepositoryPort {
       port: string | null;
       primaryMethod: 'line' | 'net' | 'other';
       bio: string | null;
-      cancelCutoffHours: number;
-      cancelPenaltyCents: bigint;
     },
   ): Promise<SellerProfileRow | undefined>;
 }
@@ -61,6 +59,9 @@ export class ProfileService implements ProfileServicePort {
 
   async update(userId: string, body: SellerProfileBody): Promise<SellerProfile> {
     const sellerAccountId = await this.resolveSellerAccountId(userId);
+    // The D-LC cancellation policy is founder-set (F-1) and deliberately not
+    // part of the seller-editable input; the stored policy is returned
+    // read-only below.
     const row = await this.repository.updateProfile(sellerAccountId, {
       displayName: body.displayName,
       tradingName: body.tradingName,
@@ -68,8 +69,6 @@ export class ProfileService implements ProfileServicePort {
       port: body.port,
       primaryMethod: body.primaryMethod,
       bio: body.bio,
-      cancelCutoffHours: body.cancelCutoffHours,
-      cancelPenaltyCents: BigInt(body.cancelPenaltyCents),
     });
     if (row === undefined) {
       throw new AppError('NOT_FOUND', 'Seller account not found');

@@ -750,12 +750,11 @@ describeWithDb('ListingRepository (real Postgres)', () => {
       port: 'Manly',
       primaryMethod: 'net',
       bio: 'New bio',
-      cancelCutoffHours: 48,
-      cancelPenaltyCents: 2000n,
     });
     expect(updated?.displayName).toBe('New Display');
     expect(updated?.primaryMethod).toBe('net');
-    expect(updated?.cancelPenaltyCents).toBe(2000n);
+    // F-1: the founder-set D-LC policy is untouched by a profile update.
+    expect(updated?.cancelPenaltyCents).toBe(1000n);
     expect(updated?.abn).toBe(seller.abn);
     expect(updated?.legalName).toBe(seller.legalName);
     if (updated === undefined) {

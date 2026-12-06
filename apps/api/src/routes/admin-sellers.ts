@@ -1,5 +1,6 @@
 import {
   errorEnvelopeSchema,
+  sellerCancellationPolicyBodySchema,
   sellerDetailSchema,
   sellerDocumentViewParamsSchema,
   sellerIdParamsSchema,
@@ -128,6 +129,32 @@ export function adminSellerRoutes(app: AppInstance): void {
       app.sellerAdminService.resume(
         actorOf(request),
         request.params.sellerId,
+        request.id,
+        request.ip,
+        request.routeOptions.url ?? request.url,
+      ),
+  );
+
+  // Founder-only D-LC policy override (F-1); audited, future orders only.
+  app.post(
+    '/sellers/:sellerId/cancellation-policy',
+    {
+      schema: {
+        params: sellerIdParamsSchema,
+        body: sellerCancellationPolicyBodySchema,
+        response: {
+          200: sellerSummarySchema,
+          400: errorEnvelopeSchema,
+          404: errorEnvelopeSchema,
+          409: errorEnvelopeSchema,
+        },
+      },
+    },
+    async (request) =>
+      app.sellerAdminService.updateCancellationPolicy(
+        actorOf(request),
+        request.params.sellerId,
+        request.body,
         request.id,
         request.ip,
         request.routeOptions.url ?? request.url,

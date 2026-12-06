@@ -62,7 +62,7 @@ The project folder and the product/company name are both `JustFishd`. Q6 spellin
 ### Cancellations and strike review
 
 - Record reason and timestamp for every seller cancellation and buyer no-show. Email buyer for every platform cancellation, including food-safety or dispute cancellation.
-- D-LC (decided 28 November 2026, Zeyada): default — a seller may cancel free of charge up to 24 hours before the pickup window starts; after that, the late-cancellation penalty is A$10 per order. Each seller may override their own cutoff (0–72 h) and penalty (A$0–A$50) for future orders; founders review overrides. Penalties are recorded from Stage B; money moves once payouts exist (Stage D). The buyer's refund on a seller cancellation stays mandatory (L8) — the penalty is platform↔seller and never touches it.
+- D-LC (decided 28 November 2026, Zeyada): default — a seller may cancel free of charge up to 24 hours before the pickup window starts; after that, the late-cancellation penalty is A$10 per order. Founders set each seller’s cutoff (0–72 h) and penalty (A$0–A$50) for future orders; sellers see the policy read-only and ask a founder to adjust it (F-1, 6 December 2026). Penalties are recorded from Stage B; money moves once payouts exist (Stage D). The buyer's refund on a seller cancellation stays mandatory (L8) — the penalty is platform↔seller and never touches it.
 - A-STRIKE is provisional: founders review after two seller-caused cancellations/no-shows or two buyer no-shows. Confirm threshold; owner All; due Stage E. Founder may pause after review. Do not automatically suspend at two events.
 - Minimum no-show evidence: seller report, system timestamp, pickup point, optional photo and short statement. Require nothing more in v1.
 

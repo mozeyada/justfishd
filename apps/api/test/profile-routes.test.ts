@@ -61,8 +61,6 @@ function body(overrides: Partial<SellerProfileBody> = {}): SellerProfileBody {
     port: 'Manly',
     primaryMethod: 'line',
     bio: 'Third-generation fisher',
-    cancelCutoffHours: 24,
-    cancelPenaltyCents: 1000,
     ...overrides,
   };
 }
@@ -139,7 +137,7 @@ describe('seller profile routes', () => {
     await app.close();
   });
 
-  it('rejects a malformed profile body with a typed 400', async () => {
+  it('rejects seller attempts to change the cancellation policy with a typed 400 (F-1)', async () => {
     const app = await buildProfileApp(memoryRepo([profileRow()]));
 
     const res = await app.inject({

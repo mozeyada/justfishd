@@ -9,8 +9,6 @@ const validBody = {
   port: 'Manly',
   primaryMethod: 'net',
   bio: 'Third-generation fisher.',
-  cancelCutoffHours: 24,
-  cancelPenaltyCents: 2500,
 };
 
 describe('sellerProfileBodySchema', () => {
@@ -27,11 +25,6 @@ describe('sellerProfileBodySchema', () => {
     { ...validBody, port: '' },
     { ...validBody, primaryMethod: 'spear' },
     { ...validBody, bio: 'x'.repeat(1001) },
-    { ...validBody, cancelCutoffHours: -1 },
-    { ...validBody, cancelCutoffHours: 73 },
-    { ...validBody, cancelCutoffHours: 1.5 },
-    { ...validBody, cancelPenaltyCents: -1 },
-    { ...validBody, cancelPenaltyCents: 5001 },
   ])('rejects an invalid profile body: %j', (candidate) => {
     expect(sellerProfileBodySchema.safeParse(candidate).success).toBe(false);
   });
@@ -41,13 +34,27 @@ describe('sellerProfileBodySchema', () => {
       false,
     );
   });
+
+  // F-1: the D-LC cancellation policy is founder-set and read-only for
+  // sellers, so policy keys in a profile body are unknown keys.
+  it('rejects seller policy changes in the profile body (F-1)', () => {
+    expect(
+      sellerProfileBodySchema.safeParse({
+        ...validBody,
+        cancelCutoffHours: 24,
+        cancelPenaltyCents: 2500,
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe('sellerProfileSchema', () => {
-  it('extends the body with founder-verified identity and status', () => {
+  it('extends the body with founder-verified identity, policy and status', () => {
     expect(
       sellerProfileSchema.safeParse({
         ...validBody,
+        cancelCutoffHours: 24,
+        cancelPenaltyCents: 2500,
         abn: '12 345 678 901',
         legalName: 'Salty Sue Pty Ltd',
         status: 'approved',

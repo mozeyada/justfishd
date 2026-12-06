@@ -48,8 +48,6 @@ function body(overrides: Partial<SellerProfileBody> = {}): SellerProfileBody {
     port: 'Manly',
     primaryMethod: 'line',
     bio: 'Third-generation fisher',
-    cancelCutoffHours: 24,
-    cancelPenaltyCents: 1000,
     ...overrides,
   };
 }
@@ -98,8 +96,8 @@ describe('ProfileService', () => {
     });
   });
 
-  it('updates only the seller-editable fields and converts cents back to a number', async () => {
-    const repo = memoryRepo([profileRow()]);
+  it('updates only the seller-editable fields, leaving the founder-set policy untouched (F-1)', async () => {
+    const repo = memoryRepo([profileRow({ cancelCutoffHours: 48, cancelPenaltyCents: 2500n })]);
 
     const result = await service(repo).update('fake_user_sam', body());
 
@@ -107,12 +105,14 @@ describe('ProfileService', () => {
       boatName: 'Samurai II',
       port: 'Manly',
       bio: 'Third-generation fisher',
-      cancelPenaltyCents: 1000,
+      cancelCutoffHours: 48,
+      cancelPenaltyCents: 2500,
     });
     expect(repo.rows[0]).toMatchObject({
       abn: '12345678901',
       legalName: 'Sam Seafoods Pty Ltd',
-      cancelPenaltyCents: 1000n,
+      cancelCutoffHours: 48,
+      cancelPenaltyCents: 2500n,
     });
   });
 

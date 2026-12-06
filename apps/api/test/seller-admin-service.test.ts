@@ -127,6 +127,7 @@ function memoryRepo(
       this.sellers = this.sellers.map((seller) => (seller.id === id ? updated : seller));
       return Promise.resolve(updated);
     },
+    updateCancellationPolicy: () => Promise.resolve(undefined),
   };
 }
 

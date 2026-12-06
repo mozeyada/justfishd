@@ -8,6 +8,7 @@ export type AuditAction =
   | 'seller_paused'
   | 'seller_resumed'
   | 'seller_document_viewed'
+  | 'seller_cancellation_policy_updated'
   | 'pickup_point_approved'
   | 'pickup_point_deactivated'
   | 'pickup_point_linked'

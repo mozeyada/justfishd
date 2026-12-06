@@ -14,12 +14,11 @@ export interface SellerProfileUpdateInput {
   port: string | null;
   primaryMethod: 'line' | 'net' | 'other';
   bio: string | null;
-  cancelCutoffHours: number;
-  cancelPenaltyCents: bigint;
 }
 
-// Seller-editable profile fields only; legal name, ABN and status are
-// founder-verified identity data and never written here (TB.4).
+// Seller-editable profile fields only; legal name, ABN, status and the D-LC
+// cancellation policy are founder-controlled and never written here (TB.4,
+// F-1).
 export class SellerProfileRepository {
   constructor(private readonly db: Db) {}
 

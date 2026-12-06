@@ -6,6 +6,7 @@ import {
 } from '@justfishd/domain';
 import {
   AppError,
+  type SellerCancellationPolicyBody,
   type SellerDetail,
   type SellerListQuery,
   type SellerListResponse,
@@ -39,6 +40,11 @@ export interface SellerAdminRepositoryPort {
     from: SellerStatus,
     to: SellerStatus,
     approvedBy: string | undefined,
+  ): Promise<SellerAccountRow | undefined>;
+  updateCancellationPolicy(
+    id: string,
+    expected: { cancelCutoffHours: number; cancelPenaltyCents: bigint },
+    next: { cancelCutoffHours: number; cancelPenaltyCents: bigint },
   ): Promise<SellerAccountRow | undefined>;
 }
 
@@ -83,6 +89,14 @@ export interface SellerAdminServicePort {
     ip: string,
     target: string,
   ): Promise<string>;
+  updateCancellationPolicy(
+    actor: AdminActor,
+    sellerId: string,
+    body: SellerCancellationPolicyBody,
+    requestId: string,
+    ip: string,
+    target: string,
+  ): Promise<SellerSummary>;
 }
 
 const ACTIONS: Record<TransitionKind, AuditAction> = {
@@ -269,6 +283,86 @@ export class SellerAdminService implements SellerAdminServicePort {
     });
 
     return this.storage.signedGetUrl(document.storageKey, DOCUMENT_SIGNED_URL_TTL_SECONDS);
+  }
+
+  // Founder-only D-LC policy override (F-1), same fail-closed A-06 audit
+  // pattern as the status transitions.
+  async updateCancellationPolicy(
+    actor: AdminActor,
+    sellerId: string,
+    body: SellerCancellationPolicyBody,
+    requestId: string,
+    ip: string,
+    target: string,
+  ): Promise<SellerSummary> {
+    const seller = await this.repository.getSeller(sellerId);
+    if (seller === undefined) {
+      throw new AppError('NOT_FOUND', 'Seller not found');
+    }
+    const before = {
+      cancelCutoffHours: seller.cancelCutoffHours,
+      cancelPenaltyCents: Number(seller.cancelPenaltyCents),
+    };
+    const after = {
+      cancelCutoffHours: body.cancelCutoffHours,
+      cancelPenaltyCents: body.cancelPenaltyCents,
+    };
+
+    await this.writePolicyAudit(actor, sellerId, requestId, ip, target, before, after);
+
+    const updated = await this.repository.updateCancellationPolicy(
+      sellerId,
+      { ...before, cancelPenaltyCents: BigInt(before.cancelPenaltyCents) },
+      { ...after, cancelPenaltyCents: BigInt(after.cancelPenaltyCents) },
+    );
+    if (updated === undefined) {
+      // A-06: correct the optimistic entry with the policy that actually won.
+      const actual = await this.repository.getSeller(sellerId);
+      await this.writePolicyAudit(
+        actor,
+        sellerId,
+        requestId,
+        ip,
+        target,
+        actual === undefined
+          ? null
+          : {
+              cancelCutoffHours: actual.cancelCutoffHours,
+              cancelPenaltyCents: Number(actual.cancelPenaltyCents),
+            },
+        null,
+      );
+      throw new AppError(
+        'SELLER_POLICY_CONFLICT',
+        'Cancellation policy changed concurrently; review the current policy and retry',
+      );
+    }
+    return toSellerSummary(updated);
+  }
+
+  private async writePolicyAudit(
+    actor: AdminActor,
+    sellerId: string,
+    requestId: string,
+    ip: string,
+    target: string,
+    before: unknown,
+    after: unknown,
+  ): Promise<void> {
+    await this.auditWriter.write({
+      actorId: actor.userId,
+      actorEmail: actor.email,
+      role: actor.role,
+      action: 'seller_cancellation_policy_updated',
+      target,
+      entityType: 'seller_account',
+      entityId: sellerId,
+      before,
+      after,
+      requestId,
+      ip,
+      at: new Date(),
+    });
   }
 
   // The audit entry records the intended transition and is written BEFORE the
