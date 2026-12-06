@@ -34,6 +34,24 @@ Facts:
 3. **Service keys** (from the docs and the installed `railway@3.16.0` types): `build` (string command), `start`, `healthcheck` (path), `env` (variable map). Postgres resource via `postgres("postgres", { region })`; its URL is referenced as `db.env.DATABASE_URL`.
 4. **GitHub Actions integration** exists (`railwayapp/config@v1` plans on PR, applies on merge, needs `RAILWAY_TOKEN` repo secret) — adopted when staging deployment is set up.
 
+### V-RAILWAY addendum — backups and plan gating (Stage B)
+
+- Verified: 6 December 2026, by AI (Qoder), in answer to Zeyada's question about the staging Postgres volume ("This service's volume does not have any backups").
+- Sources (fetched 2026-12-06):
+  - Backups: https://docs.railway.com/reference/backups
+  - Plans: https://docs.railway.com/pricing/plans
+  - Free plan/Trial: https://docs.railway.com/pricing/free-plan
+
+Facts:
+
+1. **Backups are not plan-gated in the docs.** "When a [volume] is mounted to a service, backups can be manually created, deleted and restored. And they can also be scheduled to run on a Daily / Weekly / Monthly schedule." No Pro requirement appears on the Backups, Plans, or Free-plan pages.
+2. **Backups are usage-billed like volumes.** "Backups are incremental and Copy-on-Write, we only charge for the data exclusive to them… You are only billed for the incremental size of the backup at a rate per GB / minutely, and invoiced monthly. Backups follow the same pricing as Volumes." Volume Storage is $0.15 / GB / month (plans page) — negligible at staging size.
+3. **Schedules and retention.** "You can set the schedule in the service settings panel, under the Backups tab." Daily kept 6 days, Weekly kept 27 days, Monthly kept 89 days.
+4. **Backup caveats.** "Wiping a volume deletes all backups." "Backups can only be restored into the same project + environment."
+5. **Trial data retention is the real risk.** "Railway deletes stateful volumes created by Trial accounts 30 days after the expiration of your credits." Free-plan services "sleep after 5 to 10 minutes without outbound traffic"; "Hobby runs services always-on for $5 a month."
+
+Implications for JustFishd: Pro ($20/month) is not required for backups — the staging "no backups" message is just the empty state. The meaningful pre-pilot action is upgrading to Hobby ($5/month, always-on services, volumes retained) and enabling daily backups plus Postgres PITR when the production database is provisioned (Stage F TF.1, per V-RAILWAY). Staging data is disposable, so no backup action is needed now.
+
 ### V-DOCKER-PG18 — local Postgres 18 Docker volume path (Stage 1)
 
 - Verified: 27 November 2026, by AI (Qoder), before writing `docker-compose.yml`.
