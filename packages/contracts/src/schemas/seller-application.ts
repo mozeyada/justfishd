@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { sellerProfileBodySchema, sellerProfileSchema } from './seller-profile.js';
+import { sellerProfileBodySchema } from './seller-profile.js';
+import type { SellerProfile } from './seller-profile.js';
 
 // Seller application (A-08): the sign-up record a buyer submits to become a
 // seller. ABN and legal name are seller-supplied here and founder-verified at
@@ -18,4 +19,4 @@ export const sellerApplicationBodySchema = z
 
 export type SellerApplicationBody = z.infer<typeof sellerApplicationBodySchema>;
 
-export type SellerApplication = z.infer<typeof sellerProfileSchema>;
+export type SellerApplication = SellerProfile;
