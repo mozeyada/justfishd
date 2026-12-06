@@ -154,7 +154,11 @@ describe('order routes', () => {
       key: 'buyer-key-1',
       body: { listingId: LISTING_ID, grams: 500 },
     });
-    expect(calls[0]?.actor).toMatchObject({ userId: 'fake_user_alice', email: 'alice@example.com', role: 'buyer' });
+    expect(calls[0]?.actor).toMatchObject({
+      userId: 'fake_user_alice',
+      email: 'alice@example.com',
+      role: 'buyer',
+    });
 
     await app.close();
   });

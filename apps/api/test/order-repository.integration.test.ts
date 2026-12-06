@@ -109,13 +109,15 @@ describeWithDb('OrderRepository (real Postgres)', () => {
     );
   }
 
-  async function seedListing(options: {
-    status?: 'draft' | 'published';
-    availableGrams?: number;
-    totalGrams?: number;
-    windowStart?: Date;
-    windowEnd?: Date;
-  } = {}): Promise<typeof schema.listings.$inferSelect> {
+  async function seedListing(
+    options: {
+      status?: 'draft' | 'published';
+      availableGrams?: number;
+      totalGrams?: number;
+      windowStart?: Date;
+      windowEnd?: Date;
+    } = {},
+  ): Promise<typeof schema.listings.$inferSelect> {
     const seller = await seedSeller();
     const species = await seedSpecies();
     const vessel = await seedVessel(seller.id);
@@ -421,10 +423,7 @@ describeWithDb('OrderRepository (real Postgres)', () => {
       if (result.status !== 'created') {
         throw new Error('expected created');
       }
-      await db
-        .update(schema.orders)
-        .set({ createdAt })
-        .where(eq(schema.orders.id, result.row.id));
+      await db.update(schema.orders).set({ createdAt }).where(eq(schema.orders.id, result.row.id));
       return { id: result.row.id, createdAt };
     }
 

@@ -135,7 +135,10 @@ export class OrderRepository implements OrderRepositoryPort {
     return rows[0];
   }
 
-  async findByIdempotency(authSubject: string, idempotencyKey: string): Promise<OrderRow | undefined> {
+  async findByIdempotency(
+    authSubject: string,
+    idempotencyKey: string,
+  ): Promise<OrderRow | undefined> {
     const rows = await this.db
       .select({ order: orders })
       .from(orders)
@@ -154,7 +157,10 @@ export class OrderRepository implements OrderRepositoryPort {
           .from(orders)
           .innerJoin(users, eq(orders.buyerUserId, users.id))
           .where(
-            and(eq(users.authSubject, actor.authSubject), eq(orders.idempotencyKey, input.idempotencyKey)),
+            and(
+              eq(users.authSubject, actor.authSubject),
+              eq(orders.idempotencyKey, input.idempotencyKey),
+            ),
           )
           .limit(1);
         const replay = existing[0]?.order;
@@ -216,7 +222,10 @@ export class OrderRepository implements OrderRepositoryPort {
     }
   }
 
-  async getOrderForBuyer(orderId: string, authSubject: string): Promise<OrderDisplayRow | undefined> {
+  async getOrderForBuyer(
+    orderId: string,
+    authSubject: string,
+  ): Promise<OrderDisplayRow | undefined> {
     const rows = await this.db
       .select({ order: orders, ...buyerDisplayColumns })
       .from(orders)

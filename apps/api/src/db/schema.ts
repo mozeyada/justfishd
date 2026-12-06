@@ -439,7 +439,9 @@ export const platformSettings = pgTable(
   {
     id: uuid('id').defaultRandom().primaryKey(),
     commissionBps: integer('commission_bps').notNull(),
-    buyerFeeCents: bigint('buyer_fee_cents', { mode: 'bigint' }).notNull().default(sql`0`),
+    buyerFeeCents: bigint('buyer_fee_cents', { mode: 'bigint' })
+      .notNull()
+      .default(sql`0`),
     reservationMinutes: integer('reservation_minutes').notNull(),
     killSwitch: boolean('kill_switch').notNull().default(false),
     effectiveFrom: timestamp('effective_from', { withTimezone: true }).notNull().defaultNow(),

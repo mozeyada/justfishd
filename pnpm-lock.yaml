@@ -343,6 +343,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@justfishd/api':
+        specifier: workspace:*
+        version: link:../api
       dotenv:
         specifier: 18.0.10
         version: 18.0.10

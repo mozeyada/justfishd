@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { AppError } from '@justfishd/contracts';
 
 import { FakeAuditWriter } from '../src/adapters/fake-audit-writer.js';
-import type { OrderDisplayRow, OrderRepositoryPort, OrderRow } from '../src/repositories/order-repository.js';
+import type {
+  OrderDisplayRow,
+  OrderRepositoryPort,
+  OrderRow,
+} from '../src/repositories/order-repository.js';
 import { OrderService } from '../src/services/order-service.js';
 import type { OrderActor } from '../src/services/order-service.js';
 
@@ -176,7 +180,14 @@ describe('OrderService', () => {
     const { service, audit } = buildService(state);
     const before = Date.now();
 
-    const order = await service.create(actor, 'key-1', { listingId: LISTING_ID, grams: 500 }, 'req-1', '1.2.3.4', 'POST /v1/orders');
+    const order = await service.create(
+      actor,
+      'key-1',
+      { listingId: LISTING_ID, grams: 500 },
+      'req-1',
+      '1.2.3.4',
+      'POST /v1/orders',
+    );
 
     expect(order).toMatchObject({
       id: ORDER_ID,
@@ -190,7 +201,9 @@ describe('OrderService', () => {
       sellerDisplayName: 'IT Fisher',
     });
     expect(new Date(order.reservationExpiresAt).getTime()).toBeGreaterThan(before + 9 * 60_000);
-    expect(new Date(order.reservationExpiresAt).getTime()).toBeLessThanOrEqual(before + 11 * 60_000);
+    expect(new Date(order.reservationExpiresAt).getTime()).toBeLessThanOrEqual(
+      before + 11 * 60_000,
+    );
 
     const stored = state.orders[0];
     expect(stored?.cancelCutoffHours).toBe(24);
@@ -224,7 +237,14 @@ describe('OrderService', () => {
     };
     const { service, audit } = buildService(state);
 
-    const order = await service.create(actor, 'key-1', { listingId: LISTING_ID, grams: 500 }, 'req-1', '1.2.3.4', 'POST /v1/orders');
+    const order = await service.create(
+      actor,
+      'key-1',
+      { listingId: LISTING_ID, grams: 500 },
+      'req-1',
+      '1.2.3.4',
+      'POST /v1/orders',
+    );
     expect(order.id).toBe(ORDER_ID);
     expect(state.orders).toHaveLength(1);
     expect(audit.entries.filter((entry) => entry.action === 'order_created')).toHaveLength(0);
@@ -235,7 +255,14 @@ describe('OrderService', () => {
     const { service } = buildService(state);
 
     const error = await errorOf(
-      service.create(actor, 'key-1', { listingId: LISTING_ID, grams: 1000 }, 'req-1', '1.2.3.4', 'POST /v1/orders'),
+      service.create(
+        actor,
+        'key-1',
+        { listingId: LISTING_ID, grams: 1000 },
+        'req-1',
+        '1.2.3.4',
+        'POST /v1/orders',
+      ),
     );
     expect(error.code).toBe('ORDER_EXISTS');
     expect(error.statusCode).toBe(409);
@@ -246,7 +273,14 @@ describe('OrderService', () => {
     const { service } = buildService(state);
 
     const error = await errorOf(
-      service.create(actor, 'key-1', { listingId: LISTING_ID, grams: 400 }, 'req-1', '1.2.3.4', 'POST /v1/orders'),
+      service.create(
+        actor,
+        'key-1',
+        { listingId: LISTING_ID, grams: 400 },
+        'req-1',
+        '1.2.3.4',
+        'POST /v1/orders',
+      ),
     );
     expect(error.code).toBe('INVALID_QUANTITY');
     expect(error.statusCode).toBe(400);
@@ -257,7 +291,14 @@ describe('OrderService', () => {
     const { service, audit } = buildService(state);
 
     const error = await errorOf(
-      service.create(actor, 'key-1', { listingId: LISTING_ID, grams: 500 }, 'req-1', '1.2.3.4', 'POST /v1/orders'),
+      service.create(
+        actor,
+        'key-1',
+        { listingId: LISTING_ID, grams: 500 },
+        'req-1',
+        '1.2.3.4',
+        'POST /v1/orders',
+      ),
     );
     expect(error.code).toBe('SOLD_OUT');
     expect(error.statusCode).toBe(409);
@@ -271,7 +312,14 @@ describe('OrderService', () => {
     const state: RepositoryState = { orders: [], createResults: [{ status: 'order_exists' }] };
     const { service, audit } = buildService(state);
 
-    const order = await service.create(actor, 'key-1', { listingId: LISTING_ID, grams: 500 }, 'req-1', '1.2.3.4', 'POST /v1/orders');
+    const order = await service.create(
+      actor,
+      'key-1',
+      { listingId: LISTING_ID, grams: 500 },
+      'req-1',
+      '1.2.3.4',
+      'POST /v1/orders',
+    );
     expect(order.id).toBe(ORDER_ID);
 
     const entries = audit.entries.filter((entry) => entry.action === 'order_created');
@@ -285,7 +333,12 @@ describe('OrderService', () => {
     const repository: OrderRepositoryPort = {
       getOrderableListing: () => Promise.resolve(undefined),
       getActivePlatformSettings: () =>
-        Promise.resolve({ commissionBps: 1000, buyerFeeCents: 0n, reservationMinutes: 10, killSwitch: true }),
+        Promise.resolve({
+          commissionBps: 1000,
+          buyerFeeCents: 0n,
+          reservationMinutes: 10,
+          killSwitch: true,
+        }),
       findByIdempotency: () => Promise.resolve(undefined),
       create: () => Promise.resolve({ status: 'unavailable' }),
       getOrderForBuyer: () => Promise.resolve(undefined),
@@ -295,7 +348,14 @@ describe('OrderService', () => {
     const paused = new OrderService(repository, audit);
 
     const error = await errorOf(
-      paused.create(actor, 'key-1', { listingId: LISTING_ID, grams: 500 }, 'req-1', '1.2.3.4', 'POST /v1/orders'),
+      paused.create(
+        actor,
+        'key-1',
+        { listingId: LISTING_ID, grams: 500 },
+        'req-1',
+        '1.2.3.4',
+        'POST /v1/orders',
+      ),
     );
     expect(error.code).toBe('ORDERING_PAUSED');
     expect(error.statusCode).toBe(409);
@@ -307,7 +367,12 @@ describe('OrderService', () => {
     const repository: OrderRepositoryPort = {
       getOrderableListing: () => Promise.resolve(undefined),
       getActivePlatformSettings: () =>
-        Promise.resolve({ commissionBps: 1000, buyerFeeCents: 0n, reservationMinutes: 10, killSwitch: false }),
+        Promise.resolve({
+          commissionBps: 1000,
+          buyerFeeCents: 0n,
+          reservationMinutes: 10,
+          killSwitch: false,
+        }),
       findByIdempotency: () => Promise.resolve(undefined),
       create: () => Promise.resolve({ status: 'unavailable' }),
       getOrderForBuyer: () => Promise.resolve(undefined),
@@ -317,7 +382,14 @@ describe('OrderService', () => {
     const service = new OrderService(repository, audit);
 
     const error = await errorOf(
-      service.create(actor, 'key-1', { listingId: LISTING_ID, grams: 500 }, 'req-1', '1.2.3.4', 'POST /v1/orders'),
+      service.create(
+        actor,
+        'key-1',
+        { listingId: LISTING_ID, grams: 500 },
+        'req-1',
+        '1.2.3.4',
+        'POST /v1/orders',
+      ),
     );
     expect(error.code).toBe('NOT_FOUND');
   });
@@ -347,7 +419,12 @@ describe('OrderService', () => {
             ...override,
           }),
         getActivePlatformSettings: () =>
-          Promise.resolve({ commissionBps: 1000, buyerFeeCents: 0n, reservationMinutes: 10, killSwitch: false }),
+          Promise.resolve({
+            commissionBps: 1000,
+            buyerFeeCents: 0n,
+            reservationMinutes: 10,
+            killSwitch: false,
+          }),
         findByIdempotency: () => Promise.resolve(undefined),
         create: () => Promise.resolve({ status: 'unavailable' }),
         getOrderForBuyer: () => Promise.resolve(undefined),
@@ -357,7 +434,14 @@ describe('OrderService', () => {
       const service = new OrderService(repository, audit);
 
       const error = await errorOf(
-        service.create(actor, 'key-1', { listingId: LISTING_ID, grams: 500 }, 'req-1', '1.2.3.4', 'POST /v1/orders'),
+        service.create(
+          actor,
+          'key-1',
+          { listingId: LISTING_ID, grams: 500 },
+          'req-1',
+          '1.2.3.4',
+          'POST /v1/orders',
+        ),
       );
       if ('availableGrams' in override) {
         expect(error.code).toBe('SOLD_OUT');

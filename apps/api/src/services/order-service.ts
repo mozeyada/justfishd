@@ -9,7 +9,11 @@ import {
 } from '@justfishd/contracts';
 
 import type { AuditWriterPort } from '../ports/audit-writer.js';
-import type { OrderDisplayRow, OrderRepositoryPort, OrderRow } from '../repositories/order-repository.js';
+import type {
+  OrderDisplayRow,
+  OrderRepositoryPort,
+  OrderRow,
+} from '../repositories/order-repository.js';
 
 export interface OrderActor {
   userId: string;
