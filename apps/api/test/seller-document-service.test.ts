@@ -87,7 +87,7 @@ function service(
     },
   };
   const membership: SellerAccountResolverPort = {
-    getSellerAccountIdByUser: (userId) => Promise.resolve(resolve(userId)),
+    getSellerAccountIdByUserAnyStatus: (userId) => Promise.resolve(resolve(userId)),
   };
   const storage: StorageProviderPort = {
     headObject: () => Promise.resolve(stored ?? undefined),

@@ -34,6 +34,7 @@ import { HealthRepository } from './repositories/health-repository.js';
 import { ListingRepository } from './repositories/listing-repository.js';
 import { PickupPointRepository } from './repositories/pickup-point-repository.js';
 import { SellerAdminRepository } from './repositories/seller-admin-repository.js';
+import { SellerApplicationRepository } from './repositories/seller-application-repository.js';
 import { SellerDocumentRepository } from './repositories/seller-document-repository.js';
 import { SellerProfileRepository } from './repositories/seller-profile-repository.js';
 import { SpeciesRepository } from './repositories/species-repository.js';
@@ -45,6 +46,7 @@ import { healthRoutes } from './routes/health.js';
 import { listingRoutes } from './routes/listings.js';
 import { pickupPointRoutes } from './routes/pickup-points.js';
 import { sellerDocumentRoutes } from './routes/seller-documents.js';
+import { sellerApplicationRoutes } from './routes/seller-application.js';
 import { sellerEligibilityRoutes } from './routes/seller-eligibility.js';
 import { sellerListingRoutes } from './routes/seller-listings.js';
 import { sellerPickupPointRoutes } from './routes/seller-pickup-points.js';
@@ -67,6 +69,8 @@ import { parseFounderAllowlist, RoleResolver } from './services/role-resolver.js
 import type { SellerMembershipRepositoryPort } from './services/role-resolver.js';
 import { SellerAdminService } from './services/seller-admin-service.js';
 import type { SellerAdminServicePort } from './services/seller-admin-service.js';
+import { SellerApplicationService } from './services/seller-application-service.js';
+import type { SellerApplicationServicePort } from './services/seller-application-service.js';
 import { SellerDocumentService } from './services/seller-document-service.js';
 import type { SellerDocumentServicePort } from './services/seller-document-service.js';
 import { SellerEligibilityService } from './services/seller-eligibility-service.js';
@@ -120,6 +124,7 @@ export interface BuildAppOptions {
   auditWriter?: AuditWriterPort;
   storageProvider?: StorageProviderPort;
   sellerAdminService?: SellerAdminServicePort;
+  sellerApplicationService?: SellerApplicationServicePort;
   pickupPointService?: PickupPointServicePort;
   photoUploadService?: PhotoUploadServicePort;
   listingService?: ListingServicePort;
@@ -312,6 +317,16 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   );
 
   app.decorate(
+    'sellerApplicationService',
+    options.sellerApplicationService ??
+      new SellerApplicationService(
+        new SellerApplicationRepository(db),
+        new PostgresSellerMembershipRepository(db),
+        auditWriter,
+      ),
+  );
+
+  app.decorate(
     'pickupPointService',
     options.pickupPointService ??
       new PickupPointService(
@@ -396,6 +411,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   await app.register(sellerPickupPointRoutes, { prefix: '/v1/seller' });
   await app.register(uploadRoutes, { prefix: '/v1/seller' });
   await app.register(sellerDocumentRoutes, { prefix: '/v1/seller' });
+  await app.register(sellerApplicationRoutes, { prefix: '/v1/seller' });
   await app.register(sellerEligibilityRoutes, { prefix: '/v1/seller' });
   await app.register(sellerListingRoutes, { prefix: '/v1/seller' });
   await app.register(sellerProfileRoutes, { prefix: '/v1/seller' });

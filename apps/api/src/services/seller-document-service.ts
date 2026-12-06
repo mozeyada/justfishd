@@ -13,7 +13,7 @@ export interface SellerDocumentActor {
 }
 
 export interface SellerAccountResolverPort {
-  getSellerAccountIdByUser(userId: string): Promise<string | undefined>;
+  getSellerAccountIdByUserAnyStatus(userId: string): Promise<string | undefined>;
 }
 
 export interface SellerDocumentRepositoryPort {
@@ -63,7 +63,7 @@ export class SellerDocumentService implements SellerDocumentServicePort {
     actor: SellerDocumentActor,
     body: SellerDocumentRecordBody,
   ): Promise<SellerDocumentRecordResponse> {
-    const sellerAccountId = await this.membership.getSellerAccountIdByUser(actor.userId);
+    const sellerAccountId = await this.membership.getSellerAccountIdByUserAnyStatus(actor.userId);
     if (sellerAccountId === undefined) {
       throw new AppError('NOT_FOUND', 'Seller account not found');
     }
@@ -95,7 +95,7 @@ export class SellerDocumentService implements SellerDocumentServicePort {
   }
 
   async list(actor: SellerDocumentActor): Promise<SellerDocumentListResponse> {
-    const sellerAccountId = await this.membership.getSellerAccountIdByUser(actor.userId);
+    const sellerAccountId = await this.membership.getSellerAccountIdByUserAnyStatus(actor.userId);
     if (sellerAccountId === undefined) {
       throw new AppError('NOT_FOUND', 'Seller account not found');
     }

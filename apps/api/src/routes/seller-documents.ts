@@ -9,7 +9,6 @@ import {
 import { isAllowedDocumentMime } from '@justfishd/domain';
 
 import type { AppInstance } from '../app.js';
-import { requireRole } from '../plugins/require-role.js';
 import type { DocumentUploadServicePort } from '../services/document-upload-service.js';
 import type { SellerDocumentServicePort } from '../services/seller-document-service.js';
 
@@ -22,9 +21,24 @@ declare module 'fastify' {
 
 // Seller evidence documents (TB.5): two-step submission — raw upload to the
 // private bucket, then a record row with kind and valid_until. Recording is
-// the step the publish gate and the founder review rely on.
+// the step the publish gate and the founder review rely on. Ownership gate,
+// not an approval gate (A-08): sign-up applicants (draft/rejected accounts)
+// must be able to attach evidence before submission, so any signed-in user
+// holding a linked account in any status passes; founders pass via role.
 export function sellerDocumentRoutes(app: AppInstance): void {
-  requireRole(app, 'seller');
+  app.addHook('onRequest', async (request) => {
+    const role = await app.roleResolver.resolve(request.session);
+    request.role = role;
+    if (role !== 'buyer') {
+      return;
+    }
+    const sellerAccountId = await app.sellerAccountResolver.getSellerAccountIdByUserAnyStatus(
+      request.session.userId,
+    );
+    if (sellerAccountId === undefined) {
+      throw new AppError('FORBIDDEN', 'Requires a seller account');
+    }
+  });
 
   app.post(
     '/uploads/documents',
@@ -61,9 +75,10 @@ export function sellerDocumentRoutes(app: AppInstance): void {
       if (!(request.body instanceof Uint8Array)) {
         throw new AppError('INVALID_DOCUMENT', 'Document body is required');
       }
-      // Audit Medium 2c: uploads require a linked seller account, not just
-      // the seller role.
-      const sellerAccountId = await app.sellerAccountResolver.getSellerAccountIdByUser(
+      // Audit Medium 2c: uploads require a linked seller account in any
+      // status (sign-up applicants attach evidence before submission — A-08),
+      // not just the seller role.
+      const sellerAccountId = await app.sellerAccountResolver.getSellerAccountIdByUserAnyStatus(
         request.session.userId,
       );
       if (sellerAccountId === undefined) {
