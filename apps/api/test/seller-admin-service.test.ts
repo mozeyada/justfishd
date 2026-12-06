@@ -127,7 +127,21 @@ function memoryRepo(
       this.sellers = this.sellers.map((seller) => (seller.id === id ? updated : seller));
       return Promise.resolve(updated);
     },
-    updateCancellationPolicy: () => Promise.resolve(undefined),
+    updateCancellationPolicy(id, expected, next) {
+      const index = this.sellers.findIndex(
+        (seller) =>
+          seller.id === id &&
+          seller.cancelCutoffHours === expected.cancelCutoffHours &&
+          seller.cancelPenaltyCents === expected.cancelPenaltyCents,
+      );
+      const current = index === -1 ? undefined : this.sellers[index];
+      if (current === undefined) {
+        return Promise.resolve(undefined);
+      }
+      const updated: SellerAccountRow = { ...current, ...next };
+      this.sellers = this.sellers.map((seller) => (seller.id === id ? updated : seller));
+      return Promise.resolve(updated);
+    },
   };
 }
 
@@ -433,6 +447,90 @@ describe('SellerAdminService transitions', () => {
 
     expect(repo.transitionCalls).toHaveLength(0);
     expect(firstSeller(repo).status).toBe('pending');
+  });
+});
+
+describe('SellerAdminService.updateCancellationPolicy', () => {
+  const TARGET = '/v1/admin/sellers/:sellerId/cancellation-policy';
+  const NEXT = { cancelCutoffHours: 48, cancelPenaltyCents: 2500 };
+  const CURRENT = { cancelCutoffHours: 24, cancelPenaltyCents: 1000 };
+
+  function call(service: SellerAdminService, sellerId = SELLER_ID, requestId = 'req-12') {
+    return service.updateCancellationPolicy(
+      founder,
+      sellerId,
+      NEXT,
+      requestId,
+      '127.0.0.1',
+      TARGET,
+    );
+  }
+
+  it('updates the policy and audits before/after (F-1)', async () => {
+    const repo = memoryRepo([sellerRow({ status: 'approved' })]);
+    const audit = new FakeAuditWriter();
+    const result = await call(makeService(repo, audit));
+
+    expect(result).toMatchObject(NEXT);
+    expect(firstSeller(repo)).toMatchObject({ ...NEXT, cancelPenaltyCents: 2500n });
+    expect(audit.entries).toHaveLength(1);
+    expect(audit.entries[0]).toMatchObject({
+      actorId: 'fake_user_zee',
+      role: 'founder',
+      action: 'seller_cancellation_policy_updated',
+      entityType: 'seller_account',
+      entityId: SELLER_ID,
+      before: CURRENT,
+      after: NEXT,
+    });
+  });
+
+  it('refuses a lost concurrent update and writes a corrective entry', async () => {
+    const repo = memoryRepo([sellerRow({ status: 'approved' })]);
+    const audit = new FakeAuditWriter();
+    repo.updateCancellationPolicy = () => Promise.resolve(undefined); // A-06: zero rows
+
+    await expect(call(makeService(repo, audit), SELLER_ID, 'req-13')).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof AppError &&
+        error.code === 'SELLER_POLICY_CONFLICT' &&
+        error.statusCode === 409,
+    );
+
+    expect(audit.entries).toHaveLength(2);
+    expect(audit.entries[0]).toMatchObject({
+      action: 'seller_cancellation_policy_updated',
+      after: NEXT,
+    });
+    expect(audit.entries[1]).toMatchObject({
+      action: 'seller_cancellation_policy_updated',
+      before: CURRENT,
+      after: null,
+    });
+  });
+
+  it('does not audit a policy update for an unknown seller', async () => {
+    const audit = new FakeAuditWriter();
+    const service = makeService(memoryRepo(), audit);
+
+    await expect(call(service, '55555555-5555-4555-8555-555555555555', 'req-14')).rejects.toSatisfy(
+      (error: unknown) => error instanceof AppError && error.code === 'NOT_FOUND',
+    );
+
+    expect(audit.entries).toHaveLength(0);
+  });
+
+  it('fails closed: an audit-write failure aborts before any policy change', async () => {
+    const repo = memoryRepo([sellerRow({ status: 'approved' })]);
+    const failingAudit: AuditWriterPort = {
+      write: () => Promise.reject(new Error('audit store down')),
+    };
+
+    await expect(call(makeService(repo, failingAudit), SELLER_ID, 'req-15')).rejects.toThrow(
+      'audit store down',
+    );
+
+    expect(firstSeller(repo)).toMatchObject({ cancelCutoffHours: 24, cancelPenaltyCents: 1000n });
   });
 });
 

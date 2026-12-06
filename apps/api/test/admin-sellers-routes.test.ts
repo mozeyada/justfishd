@@ -118,7 +118,24 @@ function stubRepository(
       sellers[index] = updated;
       return Promise.resolve(updated);
     },
-    updateCancellationPolicy: () => Promise.resolve(undefined),
+    updateCancellationPolicy(id, expected, next) {
+      const index = sellers.findIndex(
+        (candidate) =>
+          candidate.id === id &&
+          candidate.cancelCutoffHours === expected.cancelCutoffHours &&
+          candidate.cancelPenaltyCents === expected.cancelPenaltyCents,
+      );
+      if (index === -1) {
+        return Promise.resolve(undefined);
+      }
+      const current = sellers[index];
+      if (current === undefined) {
+        return Promise.resolve(undefined);
+      }
+      const updated: SellerAccountRow = { ...current, ...next };
+      sellers[index] = updated;
+      return Promise.resolve(updated);
+    },
   };
 }
 
@@ -134,6 +151,19 @@ async function buildAdminApp(
     ...options,
   });
   return { app, audit };
+}
+
+function postPolicy(
+  app: Awaited<ReturnType<typeof buildApp>>,
+  payload: Record<string, number>,
+  sellerId = SELLER_ID,
+) {
+  return app.inject({
+    method: 'POST',
+    url: `/v1/admin/sellers/${sellerId}/cancellation-policy`,
+    headers: founder,
+    payload,
+  });
 }
 
 describe('admin seller routes authorization', () => {
@@ -160,6 +190,14 @@ describe('admin seller routes authorization', () => {
       });
       expect(view.statusCode).toBe(403);
       expect(view.json()).toMatchObject({ code: 'FORBIDDEN' });
+
+      const policy = await app.inject({
+        method: 'POST',
+        url: `/v1/admin/sellers/${SELLER_ID}/cancellation-policy`,
+        headers,
+      });
+      expect(policy.statusCode).toBe(403);
+      expect(policy.json()).toMatchObject({ code: 'FORBIDDEN' });
     }
 
     await app.close();
@@ -342,6 +380,53 @@ describe('admin seller routes', () => {
     });
     expect(res.statusCode).toBe(400);
     expect(res.json()).toMatchObject({ code: 'INVALID_SELLER_STATUS_TRANSITION' });
+
+    await app.close();
+  });
+
+  it('lets a founder change the cancellation policy and audits it (F-1)', async () => {
+    const { app, audit } = await buildAdminApp();
+
+    const res = await postPolicy(app, { cancelCutoffHours: 48, cancelPenaltyCents: 2500 });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      id: SELLER_ID,
+      cancelCutoffHours: 48,
+      cancelPenaltyCents: 2500,
+    });
+
+    const actions = audit.entries.filter(
+      (entry) => entry.action === 'seller_cancellation_policy_updated',
+    );
+    expect(actions).toHaveLength(1);
+    expect(actions[0]).toMatchObject({
+      actorId: 'fake_user_zee',
+      entityId: SELLER_ID,
+      before: { cancelCutoffHours: 24, cancelPenaltyCents: 1000 },
+      after: { cancelCutoffHours: 48, cancelPenaltyCents: 2500 },
+    });
+
+    await app.close();
+  });
+
+  it('rejects out-of-bounds values and unknown sellers without a policy audit (F-1)', async () => {
+    const { app, audit } = await buildAdminApp();
+
+    const bad = await postPolicy(app, { cancelCutoffHours: 73, cancelPenaltyCents: 1000 });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    const missing = await postPolicy(
+      app,
+      { cancelCutoffHours: 48, cancelPenaltyCents: 2500 },
+      '99999999-9999-4999-8999-999999999999',
+    );
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json()).toMatchObject({ code: 'NOT_FOUND' });
+
+    expect(
+      audit.entries.filter((entry) => entry.action === 'seller_cancellation_policy_updated'),
+    ).toHaveLength(0);
 
     await app.close();
   });
