@@ -289,6 +289,8 @@ Facts:
 
 Implications for JustFishd: `S3StorageProvider` implements the existing `StorageProviderPort` (putObject/headObject/signedGetUrl/delete) with `S3Client` (endpoint + region `auto` + credentials, virtual-hosted default) and `getSignedUrl` from `@aws-sdk/s3-request-presigner` (TTL passed by the caller: 900 s photos, 300 s documents). `STORAGE_PROVIDER` env gains `s3`; production keeps refusing to boot unless the provider is set explicitly. New dependencies need Zeyada's rule-11 approval in the PR report.
 
+Live verification (2026-12-06): the gated integration test ran against Zeyada's real bucket from this machine — put → head (mime/size/sha256 checksum echoed from object metadata) → signed-URL `fetch` (200, correct bytes) → delete → head `undefined` — all green in 2.7 s.
+
 ## Pending (no code until entries exist)
 
 | ID | Item | Owner | Due |
