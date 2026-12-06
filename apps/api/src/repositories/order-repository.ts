@@ -88,18 +88,31 @@ export interface OrderTransitionInput {
 export type OrderTransitionResult =
   { status: 'transitioned'; order: OrderRow; event: OrderEventRow } | { status: 'conflict' };
 
+// T3a: a late verified payment on an expired order re-reserves the stock
+// atomically and marks paid, or fully refunds when the listing is gone.
+export type ReReserveResult =
+  | { status: 'paid'; order: OrderRow; event: OrderEventRow }
+  | { status: 'refunded'; order: OrderRow; event: OrderEventRow }
+  | { status: 'conflict' };
+
 export interface OrderRepositoryPort {
   getOrderableListing(listingId: string): Promise<OrderableListing | undefined>;
   getActivePlatformSettings(): Promise<ActivePlatformSettings | undefined>;
   findByIdempotency(authSubject: string, idempotencyKey: string): Promise<OrderRow | undefined>;
   create(input: OrderCreateInput): Promise<OrderCreateResult>;
   getOrderForBuyer(orderId: string, authSubject: string): Promise<OrderDisplayRow | undefined>;
+  getOrderById(orderId: string): Promise<OrderRow | undefined>;
   listForBuyer(
     authSubject: string,
     options: { after: { createdAt: Date; id: string } | undefined; limit: number },
   ): Promise<{ orders: OrderDisplayRow[]; hasMore: boolean }>;
   expireExpiredReservations(now: Date): Promise<number>;
   transitionOrderStatus(input: OrderTransitionInput): Promise<OrderTransitionResult>;
+  reReserveAndMarkPaid(input: {
+    orderId: string;
+    occurredAt: Date;
+    now: Date;
+  }): Promise<ReReserveResult>;
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -268,6 +281,11 @@ export class OrderRepository implements OrderRepositoryPort {
     return rows[0];
   }
 
+  async getOrderById(orderId: string): Promise<OrderRow | undefined> {
+    const rows = await this.db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+    return rows[0];
+  }
+
   async listForBuyer(
     authSubject: string,
     options: { after: { createdAt: Date; id: string } | undefined; limit: number },
@@ -365,6 +383,90 @@ export class OrderRepository implements OrderRepositoryPort {
         throw new Error('expected inserted order event row');
       }
       return { status: 'transitioned', order, event };
+    });
+  }
+
+  // T3a (§2.7): the order expired before the verified payment event landed.
+  // One transaction flips the expired order to paid and re-reserves the
+  // stock conditionally; when the listing is sold out or closed the order
+  // is marked refunded instead (the refund ledger itself ships in TD.5).
+  // Both paths append one system order_events row; a stale order status
+  // (concurrent sweep or another event) loses with 'conflict' and nothing
+  // is written.
+  async reReserveAndMarkPaid(input: {
+    orderId: string;
+    occurredAt: Date;
+    now: Date;
+  }): Promise<ReReserveResult> {
+    return this.db.transaction(async (tx) => {
+      const flipped = await tx
+        .update(orders)
+        .set({ status: 'paid', updatedAt: input.now })
+        .where(and(eq(orders.id, input.orderId), eq(orders.status, 'expired')))
+        .returning();
+      const order = flipped[0];
+      if (order === undefined) {
+        return { status: 'conflict' };
+      }
+
+      const reserved = await tx
+        .update(listings)
+        .set({
+          availableGrams: sql`${listings.availableGrams} - ${order.grams}`,
+          updatedAt: input.now,
+        })
+        .where(
+          and(
+            eq(listings.id, order.listingId),
+            eq(listings.status, 'published'),
+            gte(listings.availableGrams, order.grams),
+            gt(listings.pickupWindowEnd, input.now),
+          ),
+        )
+        .returning({ id: listings.id });
+
+      if (reserved[0] !== undefined) {
+        const inserted = await tx
+          .insert(orderEvents)
+          .values({
+            orderId: order.id,
+            kind: 'status_changed',
+            fromStatus: 'expired',
+            toStatus: 'paid',
+            occurredAt: input.occurredAt,
+          })
+          .returning();
+        const event = inserted[0];
+        if (event === undefined) {
+          throw new Error('expected inserted order event row');
+        }
+        return { status: 'paid', order, event };
+      }
+
+      const refunded = await tx
+        .update(orders)
+        .set({ status: 'refunded', updatedAt: input.now })
+        .where(eq(orders.id, order.id))
+        .returning();
+      const refundedRow = refunded[0];
+      if (refundedRow === undefined) {
+        throw new Error('expected refunded order row');
+      }
+      const inserted = await tx
+        .insert(orderEvents)
+        .values({
+          orderId: order.id,
+          kind: 'status_changed',
+          fromStatus: 'expired',
+          toStatus: 'refunded',
+          occurredAt: input.occurredAt,
+        })
+        .returning();
+      const event = inserted[0];
+      if (event === undefined) {
+        throw new Error('expected inserted order event row');
+      }
+      return { status: 'refunded', order: refundedRow, event };
     });
   }
 

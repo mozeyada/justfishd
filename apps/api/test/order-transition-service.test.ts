@@ -117,6 +117,12 @@ function memoryRepo(results: OrderTransitionResult[]): MemoryRepo {
       }
       return Promise.resolve(next);
     },
+    getOrderById() {
+      return Promise.resolve(undefined);
+    },
+    reReserveAndMarkPaid() {
+      return Promise.resolve({ status: 'conflict' });
+    },
   };
 }
 
@@ -227,6 +233,26 @@ describe('OrderTransitionService', () => {
       penaltyCents: 1000n,
       actor: { id: 'fake_user_sam', email: 'sam@example.com', role: 'seller' },
     });
+    expect(audit.entries).toHaveLength(0);
+  });
+
+  it('records system transitions without an actor and without audit entries', async () => {
+    const systemPayment: OrderTransitionResult = {
+      status: 'transitioned',
+      order: orderRow({ status: 'paid' }),
+      event: eventRow({ fromStatus: 'payment_pending', toStatus: 'paid' }),
+    };
+    const { service, repository, audit } = build([systemPayment]);
+
+    const outcome = await service.transition(
+      request({ actor: undefined, from: 'payment_pending', to: 'paid' }),
+      'req-2b',
+      '1.2.3.4',
+      'POST /v1/webhooks/payments',
+    );
+
+    expect(outcome.to).toBe('paid');
+    expect(repository.transitionCalls[0]?.actor).toBeUndefined();
     expect(audit.entries).toHaveLength(0);
   });
 

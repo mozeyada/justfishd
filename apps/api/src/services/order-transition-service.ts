@@ -16,7 +16,9 @@ export interface OrderTransitionRequest {
   from: OrderStatus;
   to: OrderStatus;
   kind: OrderEventKind;
-  actor: OrderTransitionActorInput;
+  // Optional: system transitions (expiry job, verified provider events)
+  // record the event with a null actor, mirroring §5.1 order_events.
+  actor?: OrderTransitionActorInput;
   reason?: string;
   penaltyCents?: bigint;
   pickupPointId?: string;
@@ -45,7 +47,8 @@ export interface OrderTransitionServicePort {
 // typed conflict. Buyer and seller actions are recorded by the repository in
 // order_events; founder actions are additionally written to the append-only
 // audit_log with the A-06 fail-closed pattern (attempt entry first, null-after
-// correction on a lost race).
+// correction on a lost race). System transitions (no actor) leave the
+// order_events actor columns null.
 export class OrderTransitionService implements OrderTransitionServicePort {
   constructor(
     private readonly repository: OrderRepositoryPort,
@@ -60,8 +63,8 @@ export class OrderTransitionService implements OrderTransitionServicePort {
   ): Promise<OrderTransitionOutcome> {
     const allowed = canTransitionOrder(request.from, request.to);
 
-    if (request.actor.role === 'founder') {
-      await this.writeAudit(request, allowed, requestId, ip, target);
+    if (request.actor?.role === 'founder') {
+      await this.writeAudit(request.actor, request, allowed, requestId, ip, target);
     }
 
     if (!allowed) {
@@ -85,8 +88,8 @@ export class OrderTransitionService implements OrderTransitionServicePort {
     });
 
     if (result.status === 'conflict') {
-      if (request.actor.role === 'founder') {
-        await this.writeCorrectiveAudit(request, requestId, ip, target);
+      if (request.actor?.role === 'founder') {
+        await this.writeCorrectiveAudit(request.actor, request, requestId, ip, target);
       }
       throw new AppError(
         'INVALID_ORDER_STATUS_TRANSITION',
@@ -103,6 +106,7 @@ export class OrderTransitionService implements OrderTransitionServicePort {
   }
 
   private async writeAudit(
+    actor: OrderTransitionActorInput,
     request: OrderTransitionRequest,
     allowed: boolean,
     requestId: string,
@@ -110,9 +114,9 @@ export class OrderTransitionService implements OrderTransitionServicePort {
     target: string,
   ): Promise<void> {
     await this.auditWriter.write({
-      actorId: request.actor.id,
-      actorEmail: request.actor.email,
-      role: request.actor.role,
+      actorId: actor.id,
+      actorEmail: actor.email,
+      role: actor.role,
       action: 'order_status_changed',
       target,
       entityType: 'order',
@@ -126,15 +130,16 @@ export class OrderTransitionService implements OrderTransitionServicePort {
   }
 
   private async writeCorrectiveAudit(
+    actor: OrderTransitionActorInput,
     request: OrderTransitionRequest,
     requestId: string,
     ip: string,
     target: string,
   ): Promise<void> {
     await this.auditWriter.write({
-      actorId: request.actor.id,
-      actorEmail: request.actor.email,
-      role: request.actor.role,
+      actorId: actor.id,
+      actorEmail: actor.email,
+      role: actor.role,
       action: 'order_status_changed',
       target,
       entityType: 'order',

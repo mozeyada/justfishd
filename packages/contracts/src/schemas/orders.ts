@@ -70,3 +70,38 @@ export type OrderListResponse = z.infer<typeof orderListResponseSchema>;
 export const orderIdParamsSchema = z.object({
   orderId: z.uuid(),
 });
+
+// Payment status as seen by the buyer (TC.3). Mirrors the domain payment
+// statuses; succeeded/failed/cancelled/requires_review are terminal from the
+// client's perspective.
+export const PAYMENT_STATUS_DTO_VALUES = [
+  'pending',
+  'succeeded',
+  'failed',
+  'cancelled',
+  'requires_review',
+] as const;
+
+export const paymentStatusDtoSchema = z.enum(PAYMENT_STATUS_DTO_VALUES);
+
+// POST /v1/orders/:orderId/checkout — the fake provider (Stage C) returns a
+// checkout summary; Stage D replaces this shape with Stripe client_secret.
+export const checkoutResponseSchema = z.object({
+  orderId: z.uuid(),
+  providerIntentId: z.string(),
+  amountCents: z.number().int(),
+  currency: z.string(),
+  method: z.enum(['card', 'apple_pay', 'google_pay']).nullable(),
+  status: paymentStatusDtoSchema,
+});
+
+export type CheckoutResponse = z.infer<typeof checkoutResponseSchema>;
+
+// POST /v1/orders/:orderId/pay — the buyer's Stage-C fake "pay" button.
+export const payOrderBodySchema = z
+  .object({
+    outcome: z.enum(['succeeded', 'failed']),
+  })
+  .strict();
+
+export type PayOrderBody = z.infer<typeof payOrderBodySchema>;

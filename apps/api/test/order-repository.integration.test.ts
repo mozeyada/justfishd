@@ -689,4 +689,108 @@ describeWithDb('OrderRepository (real Postgres)', () => {
       caseRepo.create({ orderId: order.id, type: 'buyer_issue', openedBy: { id: 'ghost' } }),
     ).rejects.toThrow('expected users row for case opener');
   });
+
+  it('returns the raw order row by id for payment processing', async () => {
+    const listing = await seedListing({ availableGrams: 20_000 });
+    const { order } = await createOrder(listing);
+
+    const found = await repo.getOrderById(order.id);
+    expect(found).toMatchObject({ id: order.id, status: 'payment_pending', grams: 500 });
+
+    await expect(repo.getOrderById(randomUUID())).resolves.toBeUndefined();
+  });
+
+  it('re-reserves stock and marks an expired order paid in one transaction (T3a)', async () => {
+    const listing = await seedListing({ availableGrams: 20_000 });
+    const { order } = await createOrder(listing);
+
+    // Expire through the real sweep so the stock release path also runs.
+    const expired = await repo.expireExpiredReservations(
+      new Date(Date.now() + RESERVATION_MINUTES * 60 * 1000 + 60_000),
+    );
+    expect(expired).toBe(1);
+    let stored = await db
+      .select()
+      .from(schema.listings)
+      .where(eq(schema.listings.id, listing.id))
+      .limit(1);
+    expect(stored[0]?.availableGrams).toBe(20_000);
+
+    const occurredAt = new Date('2026-12-06T10:05:00.000Z');
+    const result = await repo.reReserveAndMarkPaid({
+      orderId: order.id,
+      occurredAt,
+      now: occurredAt,
+    });
+
+    expect(result.status).toBe('paid');
+    if (result.status !== 'paid') {
+      throw new Error('expected paid');
+    }
+    expect(result.order.status).toBe('paid');
+    expect(result.event).toMatchObject({
+      orderId: order.id,
+      kind: 'status_changed',
+      fromStatus: 'expired',
+      toStatus: 'paid',
+      actorUserId: null,
+    });
+    stored = await db
+      .select()
+      .from(schema.listings)
+      .where(eq(schema.listings.id, listing.id))
+      .limit(1);
+    expect(stored[0]?.availableGrams).toBe(19_500);
+  });
+
+  it('marks the order refunded when the late payment cannot re-reserve stock (T3a)', async () => {
+    const listing = await seedListing({ availableGrams: 20_000 });
+    const { order } = await createOrder(listing);
+    await repo.expireExpiredReservations(
+      new Date(Date.now() + RESERVATION_MINUTES * 60 * 1000 + 60_000),
+    );
+
+    // Drain the listing so the conditional re-reserve loses.
+    await db
+      .update(schema.listings)
+      .set({ availableGrams: 0 })
+      .where(eq(schema.listings.id, listing.id));
+
+    const occurredAt = new Date('2026-12-06T10:05:00.000Z');
+    const result = await repo.reReserveAndMarkPaid({
+      orderId: order.id,
+      occurredAt,
+      now: occurredAt,
+    });
+
+    expect(result.status).toBe('refunded');
+    if (result.status !== 'refunded') {
+      throw new Error('expected refunded');
+    }
+    expect(result.order.status).toBe('refunded');
+    expect(result.event).toMatchObject({ fromStatus: 'expired', toStatus: 'refunded' });
+    const stored = await db
+      .select()
+      .from(schema.listings)
+      .where(eq(schema.listings.id, listing.id))
+      .limit(1);
+    expect(stored[0]?.availableGrams).toBe(0);
+  });
+
+  it('conflicts when the order is not expired and writes no event', async () => {
+    const listing = await seedListing({ availableGrams: 20_000 });
+    const { order } = await createOrder(listing);
+
+    const result = await repo.reReserveAndMarkPaid({
+      orderId: order.id,
+      occurredAt: new Date(),
+      now: new Date(),
+    });
+    expect(result.status).toBe('conflict');
+    const events = await db
+      .select()
+      .from(schema.orderEvents)
+      .where(eq(schema.orderEvents.orderId, order.id));
+    expect(events).toHaveLength(0);
+  });
 });

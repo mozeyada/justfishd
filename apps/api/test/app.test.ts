@@ -29,7 +29,7 @@ describe('production storage guard', () => {
     ).rejects.toThrow(/STORAGE_PROVIDER must be set explicitly in production/);
   });
 
-  it('boots in production when the operator explicitly opts into fake storage', async () => {
+  it('boots in production when the operator explicitly opts into fake storage and the fake payment provider', async () => {
     const app = await buildApp({
       ...env,
       NODE_ENV: 'production',
@@ -37,8 +37,31 @@ describe('production storage guard', () => {
       CLERK_SECRET_KEY: 'sk_test_x',
       CLERK_AUTHORIZED_PARTIES: 'http://localhost:3000',
       STORAGE_PROVIDER: 'fake',
+      PAYMENT_PROVIDER: 'fake',
     });
     await app.close();
+  });
+
+  it('refuses to build in production without an explicit payment provider', async () => {
+    await expect(
+      buildApp({
+        ...env,
+        NODE_ENV: 'production',
+        IDENTITY_PROVIDER: 'clerk',
+        CLERK_SECRET_KEY: 'sk_test_x',
+        CLERK_AUTHORIZED_PARTIES: 'http://localhost:3000',
+        STORAGE_PROVIDER: 'fake',
+      }),
+    ).rejects.toThrow(/PAYMENT_PROVIDER must be set explicitly in production/);
+  });
+
+  it('refuses to build when the stripe provider is requested before Stage D', async () => {
+    await expect(
+      buildApp({
+        ...env,
+        PAYMENT_PROVIDER: 'stripe',
+      }),
+    ).rejects.toThrow('PAYMENT_PROVIDER=stripe is not available until Stage D');
   });
 });
 

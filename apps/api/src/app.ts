@@ -20,6 +20,7 @@ import {
 
 import { ClerkIdentityProvider } from './adapters/clerk-identity-provider.js';
 import { FakeIdentityProvider } from './adapters/fake-identity-provider.js';
+import { FakePaymentProvider } from './adapters/fake-payment-provider.js';
 import { FakeStorageProvider } from './adapters/fake-storage-provider.js';
 import { createS3StorageProvider } from './adapters/s3-storage-provider.js';
 import { PostgresAuditWriter } from './adapters/postgres-audit-writer.js';
@@ -30,10 +31,12 @@ import { generateRequestId, isValidRequestId } from './lib/request-id.js';
 import { registerAuth } from './plugins/auth.js';
 import type { AuditWriterPort } from './ports/audit-writer.js';
 import type { IdentityProviderPort } from './ports/identity-provider.js';
+import type { PaymentProviderPort } from './ports/payment-provider.js';
 import type { StorageProviderPort } from './ports/storage-provider.js';
 import { HealthRepository } from './repositories/health-repository.js';
 import { ListingRepository } from './repositories/listing-repository.js';
 import { OrderRepository } from './repositories/order-repository.js';
+import { PaymentsRepository } from './repositories/payments-repository.js';
 import { PickupPointRepository } from './repositories/pickup-point-repository.js';
 import { SellerAdminRepository } from './repositories/seller-admin-repository.js';
 import { SellerApplicationRepository } from './repositories/seller-application-repository.js';
@@ -47,6 +50,7 @@ import { adminSpeciesRoutes } from './routes/admin-species.js';
 import { healthRoutes } from './routes/health.js';
 import { listingRoutes } from './routes/listings.js';
 import { orderRoutes } from './routes/orders.js';
+import { paymentRoutes } from './routes/payments.js';
 import { pickupPointRoutes } from './routes/pickup-points.js';
 import { sellerDocumentRoutes } from './routes/seller-documents.js';
 import { sellerApplicationRoutes } from './routes/seller-application.js';
@@ -63,6 +67,8 @@ import { ListingService } from './services/listing-service.js';
 import type { ListingServicePort, SellerAccountResolverPort } from './services/listing-service.js';
 import { OrderService } from './services/order-service.js';
 import type { OrderServicePort } from './services/order-service.js';
+import { PaymentService } from './services/payment-service.js';
+import type { PaymentServicePort } from './services/payment-service.js';
 import { PhotoProcessingService } from './services/photo-processing-service.js';
 import { PhotoUploadService } from './services/photo-upload-service.js';
 import type { PhotoUploadServicePort } from './services/photo-upload-service.js';
@@ -134,6 +140,7 @@ export interface BuildAppOptions {
   photoUploadService?: PhotoUploadServicePort;
   listingService?: ListingServicePort;
   orderService?: OrderServicePort;
+  paymentService?: PaymentServicePort;
   speciesService?: SpeciesServicePort;
   profileService?: ProfileServicePort;
   documentService?: SellerDocumentServicePort;
@@ -180,6 +187,24 @@ function createStorageProvider(env: Env): StorageProviderPort {
         );
       }
       return new FakeStorageProvider();
+  }
+}
+
+// Stage C runs the fake payment provider; production must set the variable
+// explicitly and 'stripe' fails closed until the Stage D adapter exists.
+function createPaymentProvider(env: Env, payments: PaymentsRepository): PaymentProviderPort {
+  switch (env.PAYMENT_PROVIDER) {
+    case 'fake':
+      return new FakePaymentProvider(payments);
+    case 'stripe':
+      throw new Error('PAYMENT_PROVIDER=stripe is not available until Stage D');
+    case undefined:
+      if (env.NODE_ENV === 'production') {
+        throw new Error(
+          'PAYMENT_PROVIDER must be set explicitly in production: "fake" to opt into the Stage-C provider, or "stripe" from Stage D',
+        );
+      }
+      return new FakePaymentProvider(payments);
   }
 }
 
@@ -376,6 +401,19 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
     options.orderService ?? new OrderService(new OrderRepository(db), auditWriter),
   );
 
+  const paymentsRepository = new PaymentsRepository(db);
+  const paymentProvider = createPaymentProvider(env, paymentsRepository);
+  const paymentService =
+    options.paymentService ??
+    new PaymentService(new OrderRepository(db), paymentsRepository, paymentProvider);
+  // Verified provider events (simulated by the fake, webhooks from Stage D)
+  // settle payments and orders; the listener runs inside the pay request so
+  // failures surface to the caller instead of being dropped.
+  paymentProvider.onEvent(async (event) => {
+    await paymentService.handleEvent(event);
+  });
+  app.decorate('paymentService', paymentService);
+
   app.decorate(
     'profileService',
     options.profileService ??
@@ -426,6 +464,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   await app.register(speciesRoutes, { prefix: '/v1' });
   await app.register(listingRoutes, { prefix: '/v1' });
   await app.register(orderRoutes, { prefix: '/v1' });
+  await app.register(paymentRoutes, { prefix: '/v1' });
   await app.register(sellerPickupPointRoutes, { prefix: '/v1/seller' });
   await app.register(uploadRoutes, { prefix: '/v1/seller' });
   await app.register(sellerDocumentRoutes, { prefix: '/v1/seller' });

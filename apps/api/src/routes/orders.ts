@@ -23,7 +23,8 @@ const IDEMPOTENCY_KEY_MAX = 200;
 
 // T1: POST /v1/orders requires an Idempotency-Key so retries cannot double
 // order; the service replays or 409s on mismatch (never browser input).
-function idempotencyKeyOf(headers: Record<string, string | string[] | undefined>): string {
+// Checkout (TC.3) reuses the same header contract.
+export function idempotencyKeyOf(headers: Record<string, string | string[] | undefined>): string {
   const raw = headers['idempotency-key'];
   const value = Array.isArray(raw) ? raw[0] : raw;
   if (value === undefined || value.trim() === '') {

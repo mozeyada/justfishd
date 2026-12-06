@@ -23,6 +23,9 @@ const envSchema = z
     // is the in-memory provider (staging until the bucket adapter lands), 's3'
     // the Railway Bucket adapter (B-01, V-BUCKET evidence).
     STORAGE_PROVIDER: z.enum(['fake', 's3']).optional(),
+    // Stage C runs the fake payment provider; 'stripe' exists so production
+    // fails closed at startup until Stage D ships the real adapter.
+    PAYMENT_PROVIDER: z.enum(['fake', 'stripe']).optional(),
     BUCKET_ENDPOINT: z.string().min(1).optional(),
     BUCKET_REGION: z.string().min(1).optional(),
     BUCKET_NAME: z.string().min(1).optional(),
