@@ -1,5 +1,6 @@
 import type {
   ListingStatus,
+  OrderStatus,
   PickupPointStatus,
   SellerDocumentKind,
   SellerPrimaryMethod,
@@ -52,6 +53,18 @@ const LISTING_STATUSES = [
   'closed',
   'cancelled',
 ] as const satisfies readonly ListingStatus[];
+const ORDER_STATUSES = [
+  'payment_pending',
+  'expired',
+  'paid',
+  'ready',
+  'collected',
+  'transfer_pending',
+  'transferred',
+  'cancelled',
+  'refunded',
+] as const satisfies readonly OrderStatus[];
+const DELIVERY_METHODS = ['pickup'] as const;
 
 export const userStatus = pgEnum('user_status', ['active', 'paused']);
 export const sellerStatus = pgEnum('seller_status', SELLER_STATUSES);
@@ -59,6 +72,8 @@ export const sellerPrimaryMethod = pgEnum('seller_primary_method', SELLER_PRIMAR
 export const sellerDocumentKind = pgEnum('seller_document_kind', SELLER_DOCUMENT_KINDS);
 export const pickupPointStatus = pgEnum('pickup_point_status', PICKUP_POINT_STATUSES);
 export const listingStatus = pgEnum('listing_status', LISTING_STATUSES);
+export const orderStatus = pgEnum('order_status', ORDER_STATUSES);
+export const deliveryMethod = pgEnum('delivery_method', DELIVERY_METHODS);
 
 export const users = pgTable('users', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -339,6 +354,109 @@ export const listings = pgTable(
       sql`${table.pickupWindowEnd} > ${table.pickupWindowStart}`,
     ),
     check('listings_species_or_share', sql`${table.speciesId} IS NOT NULL OR ${table.isShare}`),
+  ],
+);
+
+// §5.1: all totals are snapshotted once at creation and never recomputed.
+// Cancel policy is snapshotted too (D-LC: per-seller overrides apply to
+// future orders only). Later transition columns exist per the pilot design.
+export const orders = pgTable(
+  'orders',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    buyerUserId: uuid('buyer_user_id')
+      .notNull()
+      .references(() => users.id),
+    listingId: uuid('listing_id')
+      .notNull()
+      .references(() => listings.id),
+    sellerAccountId: uuid('seller_account_id')
+      .notNull()
+      .references(() => sellerAccounts.id),
+    status: orderStatus('status').notNull().default('payment_pending'),
+    grams: integer('grams').notNull(),
+    itemTotalCents: bigint('item_total_cents', { mode: 'bigint' }).notNull(),
+    commissionCents: bigint('commission_cents', { mode: 'bigint' }).notNull(),
+    totalCents: bigint('total_cents', { mode: 'bigint' }).notNull(),
+    deliveryMethod: deliveryMethod('delivery_method').notNull().default('pickup'),
+    deliveryFeeCents: bigint('delivery_fee_cents', { mode: 'bigint' })
+      .notNull()
+      .default(sql`0`),
+    deliveryAddress: jsonb('delivery_address'),
+    reservationExpiresAt: timestamp('reservation_expires_at', {
+      withTimezone: true,
+    }).notNull(),
+    cancelCutoffHours: integer('cancel_cutoff_hours').notNull(),
+    cancelPenaltyCents: bigint('cancel_penalty_cents', { mode: 'bigint' }).notNull(),
+    cancelReason: text('cancel_reason'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledBy: text('cancelled_by'),
+    noShowAt: timestamp('no_show_at', { withTimezone: true }),
+    noShowReason: text('no_show_reason'),
+    handoverAcceptedAt: timestamp('handover_accepted_at', { withTimezone: true }),
+    collectedAt: timestamp('collected_at', { withTimezone: true }),
+    collectedBy: text('collected_by'),
+    issueWindowEnd: timestamp('issue_window_end', { withTimezone: true }),
+    onHold: boolean('on_hold').notNull().default(false),
+    holdReason: text('hold_reason'),
+    refundedCents: bigint('refunded_cents', { mode: 'bigint' }),
+    idempotencyKey: text('idempotency_key').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('orders_buyer_idempotency_key_idx').on(table.buyerUserId, table.idempotencyKey),
+    index('orders_buyer_user_id_idx').on(table.buyerUserId),
+    index('orders_seller_account_id_idx').on(table.sellerAccountId),
+    index('orders_status_expiry_idx').on(table.status, table.reservationExpiresAt),
+    check('orders_grams_bounds', sql`${table.grams} >= 100 AND ${table.grams} % 100 = 0`),
+    check('orders_item_total_bounds', sql`${table.itemTotalCents} >= 0`),
+    check(
+      'orders_commission_bounds',
+      sql`${table.commissionCents} >= 0 AND ${table.commissionCents} <= ${table.itemTotalCents}`,
+    ),
+    check(
+      'orders_total_bounds',
+      sql`${table.totalCents} = ${table.itemTotalCents} + ${table.deliveryFeeCents}`,
+    ),
+    check('orders_delivery_fee_bounds', sql`${table.deliveryFeeCents} >= 0`),
+    check(
+      'orders_cancel_cutoff_bounds',
+      sql`${table.cancelCutoffHours} >= 0 AND ${table.cancelCutoffHours} <= 72`,
+    ),
+    check(
+      'orders_cancel_penalty_bounds',
+      sql`${table.cancelPenaltyCents} >= 0 AND ${table.cancelPenaltyCents} <= 5000`,
+    ),
+  ],
+);
+
+// §5.1: effective-dated platform settings. The migration seeds the pilot
+// row (1000 bps commission, A$0 buyer fee, 10-minute reservations, no kill
+// switch); founder edits come with the admin settings routes in Stage C.
+export const platformSettings = pgTable(
+  'platform_settings',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    commissionBps: integer('commission_bps').notNull(),
+    buyerFeeCents: bigint('buyer_fee_cents', { mode: 'bigint' }).notNull().default(sql`0`),
+    reservationMinutes: integer('reservation_minutes').notNull(),
+    killSwitch: boolean('kill_switch').notNull().default(false),
+    effectiveFrom: timestamp('effective_from', { withTimezone: true }).notNull().defaultNow(),
+    effectiveTo: timestamp('effective_to', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      'platform_settings_commission_bounds',
+      sql`${table.commissionBps} >= 0 AND ${table.commissionBps} <= 10000`,
+    ),
+    check(
+      'platform_settings_reservation_minutes_bounds',
+      sql`${table.reservationMinutes} >= 1 AND ${table.reservationMinutes} <= 60`,
+    ),
+    check('platform_settings_buyer_fee_bounds', sql`${table.buyerFeeCents} >= 0`),
   ],
 );
 

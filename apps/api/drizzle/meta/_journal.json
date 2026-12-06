@@ -50,6 +50,13 @@
       "when": 1796483170995,
       "tag": "0006_audit_log_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796540966487,
+      "tag": "0007_curvy_mephistopheles",
+      "breakpoints": true
     }
   ]
 }
