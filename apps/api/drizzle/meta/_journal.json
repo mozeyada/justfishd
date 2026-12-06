@@ -64,6 +64,13 @@
       "when": 1796552322854,
       "tag": "0008_keen_the_liberteens",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796552625073,
+      "tag": "0009_crazy_thunderbolts",
+      "breakpoints": true
     }
   ]
 }

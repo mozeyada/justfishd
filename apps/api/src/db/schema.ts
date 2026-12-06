@@ -520,7 +520,10 @@ export const orderEvents = pgTable(
     kind: orderEventKind('kind').notNull(),
     fromStatus: orderStatus('from_status'),
     toStatus: orderStatus('to_status'),
-    actorUserId: uuid('actor_user_id').references(() => users.id),
+    // Actor mirrors audit_log: the auth subject/email snapshot (founders have
+    // no users row); null for system events (expiry job, provider webhooks).
+    actorUserId: text('actor_user_id'),
+    actorEmail: text('actor_email'),
     actorRole: text('actor_role'),
     pickupPointId: uuid('pickup_point_id').references(() => pickupPoints.id),
     reason: text('reason'),
