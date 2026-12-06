@@ -78,6 +78,13 @@
       "when": 1796556007187,
       "tag": "0010_lame_prism",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796556312635,
+      "tag": "0011_hesitant_shockwave",
+      "breakpoints": true
     }
   ]
 }

@@ -507,6 +507,12 @@ export const payments = pgTable(
     uniqueIndex('payments_one_succeeded_per_order')
       .on(table.orderId)
       .where(sql`${table.status} = 'succeeded'`),
+    // At most one active intent per order: checkout replay returns the
+    // existing pending row instead of minting a second intent, and a failed
+    // payment leaves room for a fresh retry intent.
+    uniqueIndex('payments_one_pending_per_order')
+      .on(table.orderId)
+      .where(sql`${table.status} = 'pending'`),
   ],
 );
 
