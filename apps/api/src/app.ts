@@ -33,6 +33,7 @@ import type { IdentityProviderPort } from './ports/identity-provider.js';
 import type { StorageProviderPort } from './ports/storage-provider.js';
 import { HealthRepository } from './repositories/health-repository.js';
 import { ListingRepository } from './repositories/listing-repository.js';
+import { OrderRepository } from './repositories/order-repository.js';
 import { PickupPointRepository } from './repositories/pickup-point-repository.js';
 import { SellerAdminRepository } from './repositories/seller-admin-repository.js';
 import { SellerApplicationRepository } from './repositories/seller-application-repository.js';
@@ -45,6 +46,7 @@ import { adminSellerRoutes } from './routes/admin-sellers.js';
 import { adminSpeciesRoutes } from './routes/admin-species.js';
 import { healthRoutes } from './routes/health.js';
 import { listingRoutes } from './routes/listings.js';
+import { orderRoutes } from './routes/orders.js';
 import { pickupPointRoutes } from './routes/pickup-points.js';
 import { sellerDocumentRoutes } from './routes/seller-documents.js';
 import { sellerApplicationRoutes } from './routes/seller-application.js';
@@ -59,6 +61,8 @@ import type { DocumentUploadServicePort } from './services/document-upload-servi
 import { HealthService } from './services/health-service.js';
 import { ListingService } from './services/listing-service.js';
 import type { ListingServicePort, SellerAccountResolverPort } from './services/listing-service.js';
+import { OrderService } from './services/order-service.js';
+import type { OrderServicePort } from './services/order-service.js';
 import { PhotoProcessingService } from './services/photo-processing-service.js';
 import { PhotoUploadService } from './services/photo-upload-service.js';
 import type { PhotoUploadServicePort } from './services/photo-upload-service.js';
@@ -129,6 +133,7 @@ export interface BuildAppOptions {
   pickupPointService?: PickupPointServicePort;
   photoUploadService?: PhotoUploadServicePort;
   listingService?: ListingServicePort;
+  orderService?: OrderServicePort;
   speciesService?: SpeciesServicePort;
   profileService?: ProfileServicePort;
   documentService?: SellerDocumentServicePort;
@@ -367,6 +372,11 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   );
 
   app.decorate(
+    'orderService',
+    options.orderService ?? new OrderService(new OrderRepository(db), auditWriter),
+  );
+
+  app.decorate(
     'profileService',
     options.profileService ??
       new ProfileService(
@@ -415,6 +425,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   await app.register(pickupPointRoutes, { prefix: '/v1' });
   await app.register(speciesRoutes, { prefix: '/v1' });
   await app.register(listingRoutes, { prefix: '/v1' });
+  await app.register(orderRoutes, { prefix: '/v1' });
   await app.register(sellerPickupPointRoutes, { prefix: '/v1/seller' });
   await app.register(uploadRoutes, { prefix: '/v1/seller' });
   await app.register(sellerDocumentRoutes, { prefix: '/v1/seller' });
