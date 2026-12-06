@@ -9,6 +9,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import * as schema from '../src/db/schema.js';
+import { CaseRepository } from '../src/repositories/case-repository.js';
 import { ListingRepository } from '../src/repositories/listing-repository.js';
 import { OrderRepository } from '../src/repositories/order-repository.js';
 import type { OrderCreateInput } from '../src/repositories/order-repository.js';
@@ -33,6 +34,7 @@ describeWithDb('OrderRepository (real Postgres)', () => {
   let pool: Pool;
   let db: ReturnType<typeof drizzle<typeof schema>>;
   let repo: OrderRepository;
+  let caseRepo: CaseRepository;
   let listingRepo: ListingRepository;
 
   beforeAll(async () => {
@@ -42,12 +44,13 @@ describeWithDb('OrderRepository (real Postgres)', () => {
     // this file must not truncate that table.
     await migrate(db, { migrationsFolder: resolve(import.meta.dirname, '../drizzle') });
     repo = new OrderRepository(db);
+    caseRepo = new CaseRepository(db);
     listingRepo = new ListingRepository(db);
   });
 
   beforeEach(async () => {
     await pool.query(
-      'TRUNCATE TABLE orders, listings, species, vessels, seller_pickup_points, pickup_points, seller_accounts, users CASCADE',
+      'TRUNCATE TABLE orders, order_events, cases, listings, species, vessels, seller_pickup_points, pickup_points, seller_accounts, users CASCADE',
     );
   });
 
@@ -354,6 +357,19 @@ describeWithDb('OrderRepository (real Postgres)', () => {
     const orders = await db.select().from(schema.orders).orderBy(schema.orders.createdAt);
     expect(orders.map((order) => order.status)).toEqual(['expired', 'payment_pending']);
 
+    // The sweep appends one system event per expired order (no actor).
+    const events = await db.select().from(schema.orderEvents);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      orderId: expired.row.id,
+      kind: 'status_changed',
+      fromStatus: 'payment_pending',
+      toStatus: 'expired',
+      actorUserId: null,
+      actorEmail: null,
+      actorRole: null,
+    });
+
     // Retry is a no-op: the status pin leaves the already-expired order out.
     const retry = await repo.expireExpiredReservations(new Date(now.getTime() + 60_000));
     expect(retry).toBe(0);
@@ -363,6 +379,7 @@ describeWithDb('OrderRepository (real Postgres)', () => {
       .where(eq(schema.listings.id, listing.id))
       .limit(1);
     expect(stored[0]?.availableGrams).toBe(19_500);
+    expect(await db.select().from(schema.orderEvents)).toHaveLength(1);
 
     // A paid order is never expired by the job.
     await db
@@ -518,5 +535,158 @@ describeWithDb('OrderRepository (real Postgres)', () => {
         ),
       );
     expect(orders).toHaveLength(1);
+  });
+
+  async function createOrder(listing: typeof schema.listings.$inferSelect) {
+    const input = orderInput(listing);
+    const result = await repo.create(input);
+    if (result.status !== 'created') {
+      throw new Error('expected created order');
+    }
+    return { order: result.row, actor: input.actor };
+  }
+
+  it('transitions the status and appends the event in one transaction', async () => {
+    const listing = await seedListing({ availableGrams: 20_000 });
+    const { order } = await createOrder(listing);
+    const occurredAt = new Date('2026-12-06T10:05:00.000Z');
+
+    const result = await repo.transitionOrderStatus({
+      orderId: order.id,
+      from: 'payment_pending',
+      to: 'paid',
+      kind: 'status_changed',
+      actor: { id: 'fake_buyer_alice', email: 'alice@example.com', role: 'buyer' },
+      occurredAt,
+      now: new Date('2026-12-06T10:05:01.000Z'),
+    });
+
+    expect(result.status).toBe('transitioned');
+    if (result.status !== 'transitioned') {
+      throw new Error('expected transitioned');
+    }
+    expect(result.order.status).toBe('paid');
+    expect(result.event).toMatchObject({
+      orderId: order.id,
+      kind: 'status_changed',
+      fromStatus: 'payment_pending',
+      toStatus: 'paid',
+      actorUserId: 'fake_buyer_alice',
+      actorEmail: 'alice@example.com',
+      actorRole: 'buyer',
+      reason: null,
+      penaltyCents: null,
+    });
+    expect(result.event.occurredAt.getTime()).toBe(occurredAt.getTime());
+  });
+
+  it('conflicts when the current status is not the pinned from-status', async () => {
+    const listing = await seedListing({ availableGrams: 20_000 });
+    const { order } = await createOrder(listing);
+
+    const result = await repo.transitionOrderStatus({
+      orderId: order.id,
+      from: 'paid',
+      to: 'ready',
+      kind: 'status_changed',
+      now: new Date(),
+    });
+
+    expect(result.status).toBe('conflict');
+    const events = await db
+      .select()
+      .from(schema.orderEvents)
+      .where(eq(schema.orderEvents.orderId, order.id));
+    expect(events).toHaveLength(0);
+  });
+
+  it('conflicts for an unknown order id without writing an event', async () => {
+    const result = await repo.transitionOrderStatus({
+      orderId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      from: 'paid',
+      to: 'ready',
+      kind: 'status_changed',
+      now: new Date(),
+    });
+
+    expect(result.status).toBe('conflict');
+    expect(await db.select().from(schema.orderEvents)).toHaveLength(0);
+  });
+
+  it('records a cancellation event with reason and the D-LC penalty', async () => {
+    const listing = await seedListing({ availableGrams: 20_000 });
+    const { order, actor } = await createOrder(listing);
+
+    const paid = await repo.transitionOrderStatus({
+      orderId: order.id,
+      from: 'payment_pending',
+      to: 'paid',
+      kind: 'status_changed',
+      now: new Date(),
+    });
+    expect(paid.status).toBe('transitioned');
+
+    const result = await repo.transitionOrderStatus({
+      orderId: order.id,
+      from: 'paid',
+      to: 'cancelled',
+      kind: 'cancelled',
+      actor: { id: actor.authSubject, email: actor.email, role: 'buyer' },
+      reason: 'Changed my mind',
+      penaltyCents: 1000n,
+      now: new Date(),
+    });
+
+    expect(result.status).toBe('transitioned');
+    if (result.status !== 'transitioned') {
+      throw new Error('expected transitioned');
+    }
+    expect(result.order.status).toBe('cancelled');
+    expect(result.event).toMatchObject({
+      kind: 'cancelled',
+      fromStatus: 'paid',
+      toStatus: 'cancelled',
+      reason: 'Changed my mind',
+      penaltyCents: 1000n,
+    });
+  });
+
+  it('opens a case linked to the order and lists cases per order', async () => {
+    const listing = await seedListing({ availableGrams: 20_000 });
+    const { order, actor } = await createOrder(listing);
+
+    const row = await caseRepo.create({
+      orderId: order.id,
+      type: 'buyer_issue',
+      openedBy: { id: actor.authSubject },
+      statement: 'Fish smells off',
+    });
+
+    expect(row).toMatchObject({
+      orderId: order.id,
+      type: 'buyer_issue',
+      status: 'open',
+      statement: 'Fish smells off',
+      resolution: null,
+      resolvedByUserId: null,
+      resolvedAt: null,
+    });
+    const userRows = await db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(eq(schema.users.authSubject, actor.authSubject));
+    expect(row.openedByUserId).toBe(userRows[0]?.id);
+
+    const listed = await caseRepo.listForOrder(order.id);
+    expect(listed.map((listedRow) => listedRow.id)).toEqual([row.id]);
+  });
+
+  it('rejects a case opener without a users row', async () => {
+    const listing = await seedListing({ availableGrams: 20_000 });
+    const { order } = await createOrder(listing);
+
+    await expect(
+      caseRepo.create({ orderId: order.id, type: 'buyer_issue', openedBy: { id: 'ghost' } }),
+    ).rejects.toThrow('expected users row for case opener');
   });
 });

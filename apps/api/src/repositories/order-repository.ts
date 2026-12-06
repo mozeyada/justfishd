@@ -1,10 +1,18 @@
-import type { ListingStatus, SellerStatus } from '@justfishd/domain';
+import type { ListingStatus, OrderEventKind, OrderStatus, SellerStatus } from '@justfishd/domain';
 import { and, desc, eq, gte, gt, isNull, lte, sql } from 'drizzle-orm';
 
 import type { Db } from '../db/client.js';
-import { listings, orders, platformSettings, sellerAccounts, users } from '../db/schema.js';
+import {
+  listings,
+  orderEvents,
+  orders,
+  platformSettings,
+  sellerAccounts,
+  users,
+} from '../db/schema.js';
 
 export type OrderRow = typeof orders.$inferSelect;
+export type OrderEventRow = typeof orderEvents.$inferSelect;
 
 export type OrderCreateResult =
   | { status: 'created'; row: OrderRow }
@@ -57,6 +65,29 @@ export interface OrderDisplayRow {
   pickupWindowEnd: Date;
 }
 
+export interface OrderTransitionActor {
+  // Auth subject (Clerk user id or email), mirroring audit_log.actor_id.
+  id: string;
+  email?: string;
+  role?: 'buyer' | 'seller' | 'founder';
+}
+
+export interface OrderTransitionInput {
+  orderId: string;
+  from: OrderStatus;
+  to: OrderStatus;
+  kind: OrderEventKind;
+  actor?: OrderTransitionActor;
+  reason?: string;
+  penaltyCents?: bigint;
+  pickupPointId?: string;
+  occurredAt?: Date;
+  now: Date;
+}
+
+export type OrderTransitionResult =
+  { status: 'transitioned'; order: OrderRow; event: OrderEventRow } | { status: 'conflict' };
+
 export interface OrderRepositoryPort {
   getOrderableListing(listingId: string): Promise<OrderableListing | undefined>;
   getActivePlatformSettings(): Promise<ActivePlatformSettings | undefined>;
@@ -68,6 +99,7 @@ export interface OrderRepositoryPort {
     options: { after: { createdAt: Date; id: string } | undefined; limit: number },
   ): Promise<{ orders: OrderDisplayRow[]; hasMore: boolean }>;
   expireExpiredReservations(now: Date): Promise<number>;
+  transitionOrderStatus(input: OrderTransitionInput): Promise<OrderTransitionResult>;
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -267,7 +299,7 @@ export class OrderRepository implements OrderRepositoryPort {
         .update(orders)
         .set({ status: 'expired', updatedAt: now })
         .where(and(eq(orders.status, 'payment_pending'), lte(orders.reservationExpiresAt, now)))
-        .returning({ listingId: orders.listingId, grams: orders.grams });
+        .returning({ id: orders.id, listingId: orders.listingId, grams: orders.grams });
       for (const row of expired) {
         await tx
           .update(listings)
@@ -277,7 +309,62 @@ export class OrderRepository implements OrderRepositoryPort {
           })
           .where(eq(listings.id, row.listingId));
       }
+      if (expired.length > 0) {
+        const events = expired.map((row) => ({
+          orderId: row.id,
+          kind: 'status_changed',
+          fromStatus: 'payment_pending',
+          toStatus: 'expired',
+          occurredAt: now,
+        })) satisfies Array<{
+          orderId: string;
+          kind: OrderEventKind;
+          fromStatus: OrderStatus;
+          toStatus: OrderStatus;
+          occurredAt: Date;
+        }>;
+        await tx.insert(orderEvents).values(events);
+      }
       return expired.length;
+    });
+  }
+
+  // The single status-transition writer (§6): a conditional UPDATE pins the
+  // `from` status so concurrent transitions lose the race, and the matching
+  // order_events row is appended in the same transaction. Callers resolve
+  // order existence and ownership before calling.
+  async transitionOrderStatus(input: OrderTransitionInput): Promise<OrderTransitionResult> {
+    return this.db.transaction(async (tx) => {
+      const updated = await tx
+        .update(orders)
+        .set({ status: input.to, updatedAt: input.now })
+        .where(and(eq(orders.id, input.orderId), eq(orders.status, input.from)))
+        .returning();
+      const order = updated[0];
+      if (order === undefined) {
+        return { status: 'conflict' };
+      }
+      const inserted = await tx
+        .insert(orderEvents)
+        .values({
+          orderId: order.id,
+          kind: input.kind,
+          fromStatus: input.from,
+          toStatus: input.to,
+          actorUserId: input.actor?.id,
+          actorEmail: input.actor?.email,
+          actorRole: input.actor?.role,
+          pickupPointId: input.pickupPointId,
+          reason: input.reason,
+          penaltyCents: input.penaltyCents,
+          occurredAt: input.occurredAt ?? input.now,
+        })
+        .returning();
+      const event = inserted[0];
+      if (event === undefined) {
+        throw new Error('expected inserted order event row');
+      }
+      return { status: 'transitioned', order, event };
     });
   }
 

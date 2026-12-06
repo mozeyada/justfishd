@@ -158,6 +158,7 @@ function buildService(state: RepositoryState): { service: OrderService; audit: F
     },
     listForBuyer: () => Promise.resolve({ orders: [displayRow()], hasMore: false }),
     expireExpiredReservations: () => Promise.resolve(0),
+    transitionOrderStatus: () => Promise.resolve({ status: 'conflict' }),
   };
   return { service: new OrderService(repository, audit), audit };
 }
@@ -344,6 +345,7 @@ describe('OrderService', () => {
       getOrderForBuyer: () => Promise.resolve(undefined),
       listForBuyer: () => Promise.resolve({ orders: [], hasMore: false }),
       expireExpiredReservations: () => Promise.resolve(0),
+      transitionOrderStatus: () => Promise.resolve({ status: 'conflict' }),
     };
     const paused = new OrderService(repository, audit);
 
@@ -378,6 +380,7 @@ describe('OrderService', () => {
       getOrderForBuyer: () => Promise.resolve(undefined),
       listForBuyer: () => Promise.resolve({ orders: [], hasMore: false }),
       expireExpiredReservations: () => Promise.resolve(0),
+      transitionOrderStatus: () => Promise.resolve({ status: 'conflict' }),
     };
     const service = new OrderService(repository, audit);
 
@@ -430,6 +433,7 @@ describe('OrderService', () => {
         getOrderForBuyer: () => Promise.resolve(undefined),
         listForBuyer: () => Promise.resolve({ orders: [], hasMore: false }),
         expireExpiredReservations: () => Promise.resolve(0),
+        transitionOrderStatus: () => Promise.resolve({ status: 'conflict' }),
       };
       const service = new OrderService(repository, audit);
 
@@ -478,6 +482,7 @@ describe('OrderService', () => {
       getOrderForBuyer: () => Promise.resolve(undefined),
       listForBuyer: () => Promise.resolve({ orders: [], hasMore: false }),
       expireExpiredReservations: () => Promise.resolve(0),
+      transitionOrderStatus: () => Promise.resolve({ status: 'conflict' }),
     };
     const empty = new OrderService(repository, new FakeAuditWriter());
     const error = await errorOf(empty.get(actor, ORDER_ID));
