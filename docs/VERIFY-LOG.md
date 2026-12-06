@@ -269,6 +269,26 @@ Facts:
 
 Implications for JustFishd: upload routes get a stricter per-route limit (20/min/IP) and every other route a global default (300/min/IP); both fail with the typed `RATE_LIMITED` envelope (new error code, HTTP 429). Documented in TECH-DESIGN §8.
 
+## V-BUCKET — Railway Storage Buckets S3 compatibility + AWS SDK (Stage B, B-01)
+
+- Verified: 2026-12-06, by AI (Qoder), before writing any bucket integration code.
+- Sources (fetched 2026-12-06):
+  - Official docs: https://docs.railway.com/storage-buckets (URL style, compatibility list, variable references, presigned URLs, encryption)
+  - npm registry metadata: `npm view @aws-sdk/client-s3` and `npm view @aws-sdk/s3-request-presigner` (`time` field)
+  - Zeyada's bucket credentials panel (screenshotted 2026-12-06): endpoint `https://t3.storageapi.dev`, region `auto`, bucket name `shelved-pocket-hbiexjd54f`
+
+Facts:
+
+1. **S3 compatibility.** "Buckets are fully S3-compatible. You can use them with any S3 client library…" Supported: "Put, Get, Head, Delete objects, List objects, List objects V2, Copy objects, Presigned URLs, Object tagging, Multipart uploads". Not yet supported: server-side encryption, object versioning, object locks, bucket lifecycle configuration.
+2. **Private by default.** "Railway Buckets are private, meaning you can only edit and upload your files by authenticating with the bucket's credentials." Serving to end users is via presigned URLs or a backend proxy — exactly our signed-URL design.
+3. **URL style.** "Railway Buckets use virtual-hosted–style URLs, where the bucket name appears as the subdomain of the S3 endpoint. This is the standard S3 URL format, and most libraries support it out of the box. In most cases you only need to provide the base endpoint shown in your bucket's Credentials tab (`https://t3.storageapi.dev`) and the client builds the full virtual-hosted URL automatically." → AWS SDK v3 default virtual-hosted style; do NOT set `forcePathStyle` for a newly created bucket. (Older pre-change buckets may need path-style; the Credentials tab states which — ours is new.)
+4. **Credentials tab values (Zeyada's bucket, 2026-12-06):** endpoint `https://t3.storageapi.dev`, region `auto`, S3 bucket name `shelved-pocket-hbiexjd54f`, plus an Access Key ID and Secret Access Key. Railway's own variable-reference names for these are `ENDPOINT`, `REGION`, `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`; we use our own explicit five (`BUCKET_ENDPOINT`, `BUCKET_REGION`, `BUCKET_NAME`, `BUCKET_ACCESS_KEY_ID`, `BUCKET_SECRET_ACCESS_KEY`) added to the api service on 2026-12-06 — the code reads them explicitly rather than relying on Railway's auto-injected names.
+5. **Encryption.** "Railway Storage Buckets are encrypted at rest."
+6. **Release age (rule 11):** `@aws-sdk/client-s3@3.1175.0` published `2026-11-21T01:12:08.441Z` and `@aws-sdk/s3-request-presigner@3.1175.0` published `2026-11-21T01:11:15.765Z` (npm `time` field) — both 15 days old on 2026-12-06, outside the 14-day window. Latest (3.1185.0, 2026-12-04) excluded as 2 days old. Both pinned exact.
+7. **Checksum metadata for A-10.** `PutObject`/`HeadObject` carry user metadata (`Metadata`), so the adapter stores the sha256 checksum as object metadata at put and `headObject` echoes it — preserving the A-10 "verify the stored object before recording" contract.
+
+Implications for JustFishd: `S3StorageProvider` implements the existing `StorageProviderPort` (putObject/headObject/signedGetUrl/delete) with `S3Client` (endpoint + region `auto` + credentials, virtual-hosted default) and `getSignedUrl` from `@aws-sdk/s3-request-presigner` (TTL passed by the caller: 900 s photos, 300 s documents). `STORAGE_PROVIDER` env gains `s3`; production keeps refusing to boot unless the provider is set explicitly. New dependencies need Zeyada's rule-11 approval in the PR report.
+
 ## Pending (no code until entries exist)
 
 | ID | Item | Owner | Due |
