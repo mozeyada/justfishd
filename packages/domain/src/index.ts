@@ -60,10 +60,14 @@ export { ROLES } from './roles.js';
 export type { Role } from './roles.js';
 export {
   GRAM_STEP,
+  ORDER_EVENT_KINDS,
   ORDER_STATUSES,
+  canTransitionOrder,
   checkOrderQuantity,
   commissionCents,
   isReservationExpired,
   itemTotalCents,
 } from './order.js';
-export type { OrderStatus, QuantityCheck } from './order.js';
+export type { OrderEventKind, OrderStatus, QuantityCheck } from './order.js';
+export { CASE_STATUSES, CASE_TYPES } from './cases.js';
+export type { CaseStatus, CaseType } from './cases.js';

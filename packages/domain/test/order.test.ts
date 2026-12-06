@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
   GRAM_STEP,
+  ORDER_EVENT_KINDS,
+  ORDER_STATUSES,
+  canTransitionOrder,
   checkOrderQuantity,
   commissionCents,
   isReservationExpired,
   itemTotalCents,
 } from '../src/order.js';
+import type { OrderStatus } from '../src/order.js';
+import { CASE_STATUSES, CASE_TYPES } from '../src/cases.js';
 
 describe('itemTotalCents', () => {
   it('returns the exact total for a whole-cent product', () => {
@@ -116,5 +121,90 @@ describe('isReservationExpired', () => {
 
   it('is expired after the instant', () => {
     expect(isReservationExpired(expiresAt, new Date('2026-12-06T10:00:00.001Z'))).toBe(true);
+  });
+});
+
+// ROADMAP §2.6 required transition tests: one table-driven expectation for
+// every allowed T1-T16 status pair and every forbidden source/target pair.
+// T1 (creation), T9/T10/T11 (on_hold, no status change) and T15 (partial
+// refund in place) are intentionally absent: they are not status transitions.
+const ALLOWED_TRANSITIONS: Readonly<Array<{ from: OrderStatus; to: OrderStatus; id: string }>> = [
+  { from: 'payment_pending', to: 'paid', id: 'T2' },
+  { from: 'payment_pending', to: 'expired', id: 'T3' },
+  { from: 'expired', to: 'paid', id: 'T3a' },
+  { from: 'expired', to: 'refunded', id: 'T3a' },
+  { from: 'paid', to: 'ready', id: 'T4' },
+  { from: 'paid', to: 'collected', id: 'T5' },
+  { from: 'ready', to: 'collected', id: 'T5' },
+  { from: 'paid', to: 'cancelled', id: 'T6a' },
+  { from: 'ready', to: 'cancelled', id: 'T6a' },
+  { from: 'cancelled', to: 'refunded', id: 'T6b' },
+  { from: 'collected', to: 'transfer_pending', id: 'T7' },
+  { from: 'transfer_pending', to: 'transferred', id: 'T8' },
+  { from: 'transferred', to: 'refunded', id: 'T12' },
+  { from: 'paid', to: 'refunded', id: 'T13' },
+  { from: 'ready', to: 'refunded', id: 'T13' },
+  { from: 'collected', to: 'refunded', id: 'T14' },
+  { from: 'transfer_pending', to: 'refunded', id: 'T14' },
+  { from: 'paid', to: 'transfer_pending', id: 'T16' },
+  { from: 'ready', to: 'transfer_pending', id: 'T16' },
+];
+
+function isAllowed(from: OrderStatus, to: OrderStatus): boolean {
+  return ALLOWED_TRANSITIONS.some((pair) => pair.from === from && pair.to === to);
+}
+
+describe('canTransitionOrder', () => {
+  it.each(ALLOWED_TRANSITIONS.map((pair) => [pair.id, pair.from, pair.to] as const))(
+    '%s: %s -> %s is allowed',
+    (_id, from, to) => {
+      expect(canTransitionOrder(from, to)).toBe(true);
+    },
+  );
+
+  it.each(
+    ORDER_STATUSES.flatMap((from) =>
+      ORDER_STATUSES.map((to) => [from, to] as const).filter(
+        ([fromStatus, toStatus]) => !isAllowed(fromStatus, toStatus),
+      ),
+    ),
+  )('forbids %s -> %s', (from, to) => {
+    expect(canTransitionOrder(from, to)).toBe(false);
+  });
+
+  it('covers every status in the enum in both directions', () => {
+    const seenFrom = new Set(ALLOWED_TRANSITIONS.map((pair) => pair.from));
+    const seenTo = new Set(ALLOWED_TRANSITIONS.map((pair) => pair.to));
+    expect(ORDER_STATUSES).toHaveLength(9);
+    // Nothing transitions into payment_pending or out of refunded (terminal).
+    expect([...seenFrom].sort()).toEqual(
+      [...ORDER_STATUSES.filter((status) => status !== 'refunded')].sort(),
+    );
+    expect([...seenTo].sort()).toEqual(
+      [...ORDER_STATUSES.filter((status) => status !== 'payment_pending')].sort(),
+    );
+  });
+});
+
+describe('order event kinds', () => {
+  it('lists the four locked event kinds', () => {
+    expect([...ORDER_EVENT_KINDS]).toEqual([
+      'status_changed',
+      'cancelled',
+      'no_show_reported',
+      'handover',
+    ]);
+  });
+});
+
+describe('case types', () => {
+  it('lists the four locked case types and open/resolved statuses', () => {
+    expect([...CASE_TYPES]).toEqual([
+      'buyer_issue',
+      'seller_no_show',
+      'buyer_no_show',
+      'stripe_dispute',
+    ]);
+    expect([...CASE_STATUSES]).toEqual(['open', 'resolved']);
   });
 });
