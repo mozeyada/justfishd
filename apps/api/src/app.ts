@@ -21,6 +21,7 @@ import {
 import { ClerkIdentityProvider } from './adapters/clerk-identity-provider.js';
 import { FakeIdentityProvider } from './adapters/fake-identity-provider.js';
 import { FakeStorageProvider } from './adapters/fake-storage-provider.js';
+import { createS3StorageProvider } from './adapters/s3-storage-provider.js';
 import { PostgresAuditWriter } from './adapters/postgres-audit-writer.js';
 import { createDb, createDbPool } from './db/client.js';
 import type { Env } from './env.js';
@@ -158,17 +159,23 @@ function createIdentityProvider(env: Env): IdentityProviderPort {
   return new FakeIdentityProvider();
 }
 
-// The in-memory provider loses every upload on restart, so production must
-// choose its storage explicitly: only an explicit STORAGE_PROVIDER=fake opt-in
-// boots (Railway staging until the real bucket adapter lands — A-04); anything
-// else fails closed at startup.
+// Storage must be chosen explicitly in production (A-04): 's3' boots the
+// Railway Bucket adapter (B-01); 'fake' is an explicit opt-in (in-memory,
+// loses uploads on restart). Anything else fails closed at startup.
 function createStorageProvider(env: Env): StorageProviderPort {
-  if (env.NODE_ENV === 'production' && env.STORAGE_PROVIDER !== 'fake') {
-    throw new Error(
-      'STORAGE_PROVIDER must be set to "fake" explicitly in production (the in-memory provider loses uploads on restart; the real bucket adapter is pending the Railway bucket)',
-    );
+  switch (env.STORAGE_PROVIDER) {
+    case 's3':
+      return createS3StorageProvider(env);
+    case 'fake':
+      return new FakeStorageProvider();
+    case undefined:
+      if (env.NODE_ENV === 'production') {
+        throw new Error(
+          'STORAGE_PROVIDER must be set explicitly in production: "s3" for the Railway Bucket, or "fake" to opt into the in-memory provider',
+        );
+      }
+      return new FakeStorageProvider();
   }
-  return new FakeStorageProvider();
 }
 
 export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise<AppInstance> {

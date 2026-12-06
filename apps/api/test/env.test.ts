@@ -20,10 +20,37 @@ describe('loadEnv', () => {
     );
   });
 
-  it('fails closed on an unimplemented STORAGE_PROVIDER', () => {
+  it('fails closed on STORAGE_PROVIDER=s3 without the bucket variables', () => {
     expect(() => loadEnv({ DATABASE_URL: 'postgres://x', STORAGE_PROVIDER: 's3' })).toThrow(
       /Invalid environment configuration/,
     );
+    expect(() => loadEnv({ DATABASE_URL: 'postgres://x', STORAGE_PROVIDER: 's3' })).toThrow(
+      /BUCKET_ENDPOINT is required when STORAGE_PROVIDER=s3/,
+    );
+  });
+
+  it('fails closed on an unknown STORAGE_PROVIDER', () => {
+    expect(() => loadEnv({ DATABASE_URL: 'postgres://x', STORAGE_PROVIDER: 'magic' })).toThrow(
+      /Invalid environment configuration/,
+    );
+  });
+
+  it('parses STORAGE_PROVIDER=s3 with the five bucket variables', () => {
+    const env = loadEnv({
+      DATABASE_URL: 'postgres://x',
+      STORAGE_PROVIDER: 's3',
+      BUCKET_ENDPOINT: 'https://t3.storageapi.dev',
+      BUCKET_REGION: 'auto',
+      BUCKET_NAME: 'bucket',
+      BUCKET_ACCESS_KEY_ID: 'key',
+      BUCKET_SECRET_ACCESS_KEY: 'secret',
+    });
+    expect(env.STORAGE_PROVIDER).toBe('s3');
+    expect(env.BUCKET_ENDPOINT).toBe('https://t3.storageapi.dev');
+    expect(env.BUCKET_REGION).toBe('auto');
+    expect(env.BUCKET_NAME).toBe('bucket');
+    expect(env.BUCKET_ACCESS_KEY_ID).toBe('key');
+    expect(env.BUCKET_SECRET_ACCESS_KEY).toBe('secret');
   });
 
   it('applies defaults', () => {

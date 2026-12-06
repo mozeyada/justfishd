@@ -16,6 +16,8 @@
     "db:migrate": "tsx src/db/migrate.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1175.0",
+    "@aws-sdk/s3-request-presigner": "3.1175.0",
     "@clerk/backend": "3.29.0",
     "@fastify/rate-limit": "11.3.0",
     "@fastify/swagger": "9.9.3",

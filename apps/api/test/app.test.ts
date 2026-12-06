@@ -26,7 +26,7 @@ describe('production storage guard', () => {
         CLERK_SECRET_KEY: 'sk_test_x',
         CLERK_AUTHORIZED_PARTIES: 'http://localhost:3000',
       }),
-    ).rejects.toThrow(/STORAGE_PROVIDER must be set to "fake" explicitly in production/);
+    ).rejects.toThrow(/STORAGE_PROVIDER must be set explicitly in production/);
   });
 
   it('boots in production when the operator explicitly opts into fake storage', async () => {
