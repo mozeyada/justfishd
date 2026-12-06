@@ -7,6 +7,11 @@ import { PgBoss } from 'pg-boss';
 
 import { createDb, createDbPool } from '@justfishd/api/dist/db/client.js';
 import { OrderRepository } from '@justfishd/api/dist/repositories/order-repository.js';
+import {
+  EXPIRE_RESERVATION_DEAD_LETTER,
+  EXPIRE_RESERVATION_JOB_NAME,
+  EXPIRE_RESERVATION_QUEUE_OPTIONS,
+} from '@justfishd/api/dist/adapters/pg-boss-job-queue.js';
 
 import { loadEnv } from './env.js';
 import { errorMessage } from './error-message.js';
@@ -15,6 +20,7 @@ import {
   EXPIRE_RESERVATIONS_JOB_NAME,
   expireReservationsHandler,
 } from './jobs/expire-reservations.js';
+import { expireReservationHandler } from './jobs/expire-reservation.js';
 import { handleBossErrors, startWithRetry } from './start-with-retry.js';
 
 const EXPIRE_RESERVATIONS_DEAD_LETTER = `${EXPIRE_RESERVATIONS_JOB_NAME}_dl`;
@@ -71,6 +77,16 @@ async function main(): Promise<void> {
       expireReservationsHandler(new OrderRepository(createDb(pool))),
     );
     await boss.schedule(EXPIRE_RESERVATIONS_JOB_NAME, EXPIRE_RESERVATIONS_CRON);
+    // Per-order delayed expiry (TC.3.4): the API sends jobs with startAfter
+    // and the worker consumes them. No cron — the sweep above is the safety
+    // net for anything the queue loses. The shared queue options keep the
+    // api and worker agreeing on the queue row regardless of who created it.
+    await boss.createQueue(EXPIRE_RESERVATION_DEAD_LETTER);
+    await boss.createQueue(EXPIRE_RESERVATION_JOB_NAME, EXPIRE_RESERVATION_QUEUE_OPTIONS);
+    await boss.work<object, number>(
+      EXPIRE_RESERVATION_JOB_NAME,
+      expireReservationHandler(new OrderRepository(createDb(pool))),
+    );
   } catch (error: unknown) {
     try {
       await boss.stop({ graceful: true });
@@ -80,7 +96,9 @@ async function main(): Promise<void> {
     await pool.end();
     throw error;
   }
-  process.stdout.write('Worker started; expire_reservations runs every minute.\n');
+  process.stdout.write(
+    'Worker started; expire_reservations sweep runs every minute and expire_reservation jobs are consumed.\n',
+  );
 }
 
 main().catch((error: unknown) => {

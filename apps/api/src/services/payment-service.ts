@@ -79,11 +79,7 @@ export class PaymentService implements PaymentServicePort {
     };
   }
 
-  async pay(
-    actor: PaymentActor,
-    orderId: string,
-    outcome: PayOrderBody['outcome'],
-  ): Promise<void> {
+  async pay(actor: PaymentActor, orderId: string, outcome: PayOrderBody['outcome']): Promise<void> {
     const display = await this.orders.getOrderForBuyer(orderId, actor.userId);
     if (display === undefined) {
       throw new AppError('NOT_FOUND', 'Order not found');
@@ -116,7 +112,9 @@ export class PaymentService implements PaymentServicePort {
         event.failureCode ?? 'payment_failed',
         event.occurredAt,
       );
-      return marked.status === 'conflict' ? { status: 'already_processed' } : { status: 'payment_failed' };
+      return marked.status === 'conflict'
+        ? { status: 'already_processed' }
+        : { status: 'payment_failed' };
     }
 
     const order = await this.orders.getOrderById(payment.orderId);
@@ -197,7 +195,13 @@ export class PaymentService implements PaymentServicePort {
     failureCode: string,
     occurredAt: Date,
   ): Promise<PaymentEventResult> {
-    const marked = await this.payments.markRequiresReview(providerIntentId, failureCode, occurredAt);
-    return marked.status === 'conflict' ? { status: 'already_processed' } : { status: 'quarantined' };
+    const marked = await this.payments.markRequiresReview(
+      providerIntentId,
+      failureCode,
+      occurredAt,
+    );
+    return marked.status === 'conflict'
+      ? { status: 'already_processed' }
+      : { status: 'quarantined' };
   }
 }

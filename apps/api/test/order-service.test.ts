@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AppError } from '@justfishd/contracts';
 
 import { FakeAuditWriter } from '../src/adapters/fake-audit-writer.js';
+import type { JobQueuePort } from '../src/ports/job-queue.js';
 import type {
   OrderDisplayRow,
   OrderRepositoryPort,
@@ -69,10 +70,37 @@ function displayRow(overrides: Partial<OrderRow> = {}): OrderDisplayRow {
 interface RepositoryState {
   orders: OrderRow[];
   createResults: Array<{ status: string }>;
+  createInputs?: Array<{ orderId: string }>;
 }
 
-function buildService(state: RepositoryState): { service: OrderService; audit: FakeAuditWriter } {
+class FakeJobQueue implements JobQueuePort {
+  scheduleCalls: Array<{ orderId: string; expiresAt: Date }> = [];
+  scheduleError: Error | undefined = undefined;
+
+  start(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  stop(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  scheduleExpireReservation(orderId: string, expiresAt: Date): Promise<void> {
+    this.scheduleCalls.push({ orderId, expiresAt });
+    if (this.scheduleError !== undefined) {
+      return Promise.reject(this.scheduleError);
+    }
+    return Promise.resolve();
+  }
+}
+
+function buildService(state: RepositoryState): {
+  service: OrderService;
+  audit: FakeAuditWriter;
+  jobQueue: FakeJobQueue;
+} {
   const audit = new FakeAuditWriter();
+  const jobQueue = new FakeJobQueue();
   const repository: OrderRepositoryPort = {
     getOrderableListing: () =>
       Promise.resolve({
@@ -97,6 +125,7 @@ function buildService(state: RepositoryState): { service: OrderService; audit: F
     findByIdempotency: (_authSubject, idempotencyKey) =>
       Promise.resolve(state.orders.find((order) => order.idempotencyKey === idempotencyKey)),
     create: (input) => {
+      (state.createInputs ??= []).push({ orderId: input.orderId });
       if (state.createResults.length === 0) {
         throw new Error('no queued create result');
       }
@@ -161,8 +190,9 @@ function buildService(state: RepositoryState): { service: OrderService; audit: F
     transitionOrderStatus: () => Promise.resolve({ status: 'conflict' }),
     getOrderById: () => Promise.resolve(undefined),
     reReserveAndMarkPaid: () => Promise.resolve({ status: 'conflict' }),
+    expireReservation: () => Promise.resolve({ status: 'no_op' as const }),
   };
-  return { service: new OrderService(repository, audit), audit };
+  return { service: new OrderService(repository, audit, jobQueue), audit, jobQueue };
 }
 
 function errorOf(promise: Promise<unknown>): Promise<AppError> {
@@ -251,6 +281,65 @@ describe('OrderService', () => {
     expect(order.id).toBe(ORDER_ID);
     expect(state.orders).toHaveLength(1);
     expect(audit.entries.filter((entry) => entry.action === 'order_created')).toHaveLength(0);
+  });
+
+  it('schedules the per-order expiry job with the generated id before creating', async () => {
+    const state: RepositoryState = { orders: [], createResults: [{ status: 'created' }] };
+    const { service, jobQueue } = buildService(state);
+    const before = Date.now();
+
+    await service.create(
+      actor,
+      'key-1',
+      { listingId: LISTING_ID, grams: 500 },
+      'req-1',
+      '1.2.3.4',
+      'POST /v1/orders',
+    );
+
+    expect(jobQueue.scheduleCalls).toHaveLength(1);
+    const scheduled = jobQueue.scheduleCalls[0];
+    expect(scheduled).toBeDefined();
+    expect(state.createInputs?.[0]?.orderId).toBe(scheduled?.orderId);
+    expect(scheduled?.expiresAt.getTime()).toBeGreaterThan(before + 9 * 60_000);
+    expect(scheduled?.expiresAt.getTime()).toBeLessThanOrEqual(before + 11 * 60_000);
+  });
+
+  it('aborts creation when the expiry job cannot be scheduled', async () => {
+    const state: RepositoryState = { orders: [], createResults: [{ status: 'created' }] };
+    const { service, jobQueue, audit } = buildService(state);
+    jobQueue.scheduleError = new Error('queue down');
+
+    await expect(
+      service.create(
+        actor,
+        'key-1',
+        { listingId: LISTING_ID, grams: 500 },
+        'req-1',
+        '1.2.3.4',
+        'POST /v1/orders',
+      ),
+    ).rejects.toThrow('queue down');
+    expect(state.createInputs ?? []).toHaveLength(0);
+    expect(audit.entries.filter((entry) => entry.action === 'order_created')).toHaveLength(1);
+  });
+
+  it('does not schedule the expiry job on an idempotent replay', async () => {
+    const state: RepositoryState = {
+      orders: [orderRow({ idempotencyKey: 'key-1' })],
+      createResults: [],
+    };
+    const { service, jobQueue } = buildService(state);
+
+    await service.create(
+      actor,
+      'key-1',
+      { listingId: LISTING_ID, grams: 500 },
+      'req-1',
+      '1.2.3.4',
+      'POST /v1/orders',
+    );
+    expect(jobQueue.scheduleCalls).toHaveLength(0);
   });
 
   it('rejects a same-key request with different details', async () => {
@@ -350,8 +439,9 @@ describe('OrderService', () => {
       transitionOrderStatus: () => Promise.resolve({ status: 'conflict' }),
       getOrderById: () => Promise.resolve(undefined),
       reReserveAndMarkPaid: () => Promise.resolve({ status: 'conflict' }),
+      expireReservation: () => Promise.resolve({ status: 'no_op' as const }),
     };
-    const paused = new OrderService(repository, audit);
+    const paused = new OrderService(repository, audit, new FakeJobQueue());
 
     const error = await errorOf(
       paused.create(
@@ -387,8 +477,9 @@ describe('OrderService', () => {
       transitionOrderStatus: () => Promise.resolve({ status: 'conflict' }),
       getOrderById: () => Promise.resolve(undefined),
       reReserveAndMarkPaid: () => Promise.resolve({ status: 'conflict' }),
+      expireReservation: () => Promise.resolve({ status: 'no_op' as const }),
     };
-    const service = new OrderService(repository, audit);
+    const service = new OrderService(repository, audit, new FakeJobQueue());
 
     const error = await errorOf(
       service.create(
@@ -442,8 +533,9 @@ describe('OrderService', () => {
         transitionOrderStatus: () => Promise.resolve({ status: 'conflict' }),
         getOrderById: () => Promise.resolve(undefined),
         reReserveAndMarkPaid: () => Promise.resolve({ status: 'conflict' }),
+        expireReservation: () => Promise.resolve({ status: 'no_op' as const }),
       };
-      const service = new OrderService(repository, audit);
+      const service = new OrderService(repository, audit, new FakeJobQueue());
 
       const error = await errorOf(
         service.create(
@@ -493,8 +585,9 @@ describe('OrderService', () => {
       transitionOrderStatus: () => Promise.resolve({ status: 'conflict' }),
       getOrderById: () => Promise.resolve(undefined),
       reReserveAndMarkPaid: () => Promise.resolve({ status: 'conflict' }),
+      expireReservation: () => Promise.resolve({ status: 'no_op' as const }),
     };
-    const empty = new OrderService(repository, new FakeAuditWriter());
+    const empty = new OrderService(repository, new FakeAuditWriter(), new FakeJobQueue());
     const error = await errorOf(empty.get(actor, ORDER_ID));
     expect(error.code).toBe('NOT_FOUND');
   });

@@ -22,6 +22,8 @@ import { ClerkIdentityProvider } from './adapters/clerk-identity-provider.js';
 import { FakeIdentityProvider } from './adapters/fake-identity-provider.js';
 import { FakePaymentProvider } from './adapters/fake-payment-provider.js';
 import { FakeStorageProvider } from './adapters/fake-storage-provider.js';
+import { NoopJobQueue } from './adapters/noop-job-queue.js';
+import { PgBossJobQueue } from './adapters/pg-boss-job-queue.js';
 import { createS3StorageProvider } from './adapters/s3-storage-provider.js';
 import { PostgresAuditWriter } from './adapters/postgres-audit-writer.js';
 import { createDb, createDbPool } from './db/client.js';
@@ -31,6 +33,7 @@ import { generateRequestId, isValidRequestId } from './lib/request-id.js';
 import { registerAuth } from './plugins/auth.js';
 import type { AuditWriterPort } from './ports/audit-writer.js';
 import type { IdentityProviderPort } from './ports/identity-provider.js';
+import type { JobQueuePort } from './ports/job-queue.js';
 import type { PaymentProviderPort } from './ports/payment-provider.js';
 import type { StorageProviderPort } from './ports/storage-provider.js';
 import { HealthRepository } from './repositories/health-repository.js';
@@ -146,6 +149,7 @@ export interface BuildAppOptions {
   documentService?: SellerDocumentServicePort;
   eligibilityService?: SellerEligibilityServicePort;
   documentUploadService?: DocumentUploadServicePort;
+  jobQueue?: JobQueuePort;
   // Tests inject tiny limits; production uses the defaults below (A-11).
   rateLimit?: { max?: number; timeWindow?: number };
 }
@@ -206,6 +210,16 @@ function createPaymentProvider(env: Env, payments: PaymentsRepository): PaymentP
       }
       return new FakePaymentProvider(payments);
   }
+}
+
+// Tests inject a recording fake; every other environment uses the real
+// pg-boss queue (the delayed expiry job is the point of TC.3.4, so dropping
+// it silently outside tests would defeat the feature).
+function createJobQueue(env: Env): JobQueuePort {
+  if (env.NODE_ENV === 'test') {
+    return new NoopJobQueue();
+  }
+  return new PgBossJobQueue(env.DATABASE_URL);
 }
 
 export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise<AppInstance> {
@@ -331,6 +345,14 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
   const pool = createDbPool(env.DATABASE_URL);
   const db = createDb(pool);
 
+  // The outbound job queue (TC.3.4) starts before any route can enqueue; a
+  // queue that cannot start fails the whole boot (fail closed).
+  const jobQueue = options.jobQueue ?? createJobQueue(env);
+  await jobQueue.start();
+  app.addHook('onClose', async () => {
+    await jobQueue.stop();
+  });
+
   // One Postgres membership repository backs both role resolution and
   // seller-account lookup (audit Medium 2c: uploads must resolve the
   // caller's seller account, not just their role).
@@ -398,7 +420,7 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
 
   app.decorate(
     'orderService',
-    options.orderService ?? new OrderService(new OrderRepository(db), auditWriter),
+    options.orderService ?? new OrderService(new OrderRepository(db), auditWriter, jobQueue),
   );
 
   const paymentsRepository = new PaymentsRepository(db);

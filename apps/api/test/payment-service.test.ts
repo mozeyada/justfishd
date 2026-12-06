@@ -268,6 +268,10 @@ class MemoryOrders implements OrderRepositoryPort {
   expireExpiredReservations() {
     return Promise.resolve(0);
   }
+
+  expireReservation() {
+    return Promise.resolve({ status: 'no_op' } as const);
+  }
 }
 
 class StubProvider implements PaymentProviderPort {

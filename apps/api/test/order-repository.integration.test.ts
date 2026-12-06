@@ -171,6 +171,7 @@ describeWithDb('OrderRepository (real Postgres)', () => {
   ): OrderCreateInput {
     const now = new Date();
     return {
+      orderId: randomUUID(),
       actor: { authSubject: `buyer-${randomUUID()}`, email: 'buyer@example.com' },
       idempotencyKey: randomUUID(),
       listingId: listing.id,
@@ -186,6 +187,26 @@ describeWithDb('OrderRepository (real Postgres)', () => {
       now,
       ...overrides,
     };
+  }
+
+  async function seedPayment(
+    orderId: string,
+    overrides: Partial<typeof schema.payments.$inferInsert> = {},
+  ) {
+    return inserted(
+      await db
+        .insert(schema.payments)
+        .values({
+          orderId,
+          provider: 'fake',
+          providerIntentId: `fake_${randomUUID()}`,
+          amountCents: 2250n,
+          currency: 'aud',
+          status: 'pending',
+          ...overrides,
+        })
+        .returning(),
+    );
   }
 
   it('reserves stock and creates the order with snapshots in one transaction', async () => {
@@ -418,6 +439,118 @@ describeWithDb('OrderRepository (real Postgres)', () => {
       .limit(1);
     expect(stored[0]?.availableGrams).toBe(20_000);
     expect(stored[0]?.totalGrams).toBe(20_000);
+  });
+
+  it('expires one order, cancels its pending payment and returns stock once', async () => {
+    const listing = await seedListing({ availableGrams: 20_000 });
+    const now = new Date();
+    const created = await repo.create(
+      orderInput(listing, { reservationExpiresAt: new Date(now.getTime() - 1000) }),
+    );
+    expect(created.status).toBe('created');
+    if (created.status !== 'created') {
+      throw new Error('expected created');
+    }
+    const pending = await seedPayment(created.row.id);
+    const succeeded = await seedPayment(created.row.id, { status: 'succeeded' });
+
+    const result = await repo.expireReservation(created.row.id, now);
+    expect(result.status).toBe('expired');
+
+    const stored = await db
+      .select()
+      .from(schema.listings)
+      .where(eq(schema.listings.id, listing.id))
+      .limit(1);
+    expect(stored[0]?.availableGrams).toBe(20_000);
+
+    const order = await db
+      .select()
+      .from(schema.orders)
+      .where(eq(schema.orders.id, created.row.id))
+      .limit(1);
+    expect(order[0]?.status).toBe('expired');
+
+    const events = await db
+      .select()
+      .from(schema.orderEvents)
+      .where(eq(schema.orderEvents.orderId, created.row.id));
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ fromStatus: 'payment_pending', toStatus: 'expired' });
+
+    const after = await db
+      .select()
+      .from(schema.payments)
+      .where(eq(schema.payments.orderId, created.row.id));
+    const byId = new Map(after.map((payment) => [payment.id, payment.status]));
+    expect(byId.get(pending.id)).toBe('cancelled');
+    expect(byId.get(succeeded.id)).toBe('succeeded');
+
+    // Retry is a no-op: no second event, no second stock return.
+    const retry = await repo.expireReservation(created.row.id, new Date(now.getTime() + 1000));
+    expect(retry.status).toBe('no_op');
+    const afterRetry = await db
+      .select()
+      .from(schema.orderEvents)
+      .where(eq(schema.orderEvents.orderId, created.row.id));
+    expect(afterRetry).toHaveLength(1);
+  });
+
+  it('no-ops expireReservation for unknown, paid and not-yet-due orders', async () => {
+    const listing = await seedListing({ availableGrams: 20_000 });
+    const now = new Date();
+    const due = await repo.create(
+      orderInput(listing, { reservationExpiresAt: new Date(now.getTime() + 60_000) }),
+    );
+    expect(due.status).toBe('created');
+    if (due.status !== 'created') {
+      throw new Error('expected created');
+    }
+
+    await expect(repo.expireReservation(randomUUID(), now)).resolves.toEqual({ status: 'no_op' });
+    await expect(repo.expireReservation(due.row.id, now)).resolves.toEqual({ status: 'no_op' });
+
+    const paid = await repo.transitionOrderStatus({
+      orderId: due.row.id,
+      from: 'payment_pending',
+      to: 'paid',
+      kind: 'status_changed',
+      now,
+    });
+    expect(paid.status).toBe('transitioned');
+    await expect(repo.expireReservation(due.row.id, now)).resolves.toEqual({ status: 'no_op' });
+
+    // Only the manual paid transition wrote an event.
+    const events = await db.select().from(schema.orderEvents);
+    expect(events).toHaveLength(1);
+  });
+
+  it('the sweep cancels every pending payment for expired orders and leaves succeeded ones alone', async () => {
+    const listing = await seedListing({ availableGrams: 20_000 });
+    const now = new Date();
+    const first = await repo.create(
+      orderInput(listing, { reservationExpiresAt: new Date(now.getTime() - 1000) }),
+    );
+    const second = await repo.create(
+      orderInput(listing, { reservationExpiresAt: new Date(now.getTime() - 2000) }),
+    );
+    expect(first.status).toBe('created');
+    expect(second.status).toBe('created');
+    if (first.status !== 'created' || second.status !== 'created') {
+      throw new Error('expected created orders');
+    }
+    const firstPending = await seedPayment(first.row.id);
+    const firstSucceeded = await seedPayment(first.row.id, { status: 'succeeded' });
+    const secondPending = await seedPayment(second.row.id);
+
+    const count = await repo.expireExpiredReservations(now);
+    expect(count).toBe(2);
+
+    const after = await db.select().from(schema.payments);
+    const byId = new Map(after.map((payment) => [payment.id, payment.status]));
+    expect(byId.get(firstPending.id)).toBe('cancelled');
+    expect(byId.get(firstSucceeded.id)).toBe('succeeded');
+    expect(byId.get(secondPending.id)).toBe('cancelled');
   });
 
   it('scopes buyer reads to the owner and paginates newest-first', async () => {

@@ -123,6 +123,9 @@ function memoryRepo(results: OrderTransitionResult[]): MemoryRepo {
     reReserveAndMarkPaid() {
       return Promise.resolve({ status: 'conflict' });
     },
+    expireReservation() {
+      return Promise.resolve({ status: 'no_op' as const });
+    },
   };
 }
 

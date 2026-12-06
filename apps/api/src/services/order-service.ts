@@ -7,8 +7,10 @@ import {
   type OrderListQuery,
   type OrderListResponse,
 } from '@justfishd/contracts';
+import { randomUUID } from 'node:crypto';
 
 import type { AuditWriterPort } from '../ports/audit-writer.js';
+import type { JobQueuePort } from '../ports/job-queue.js';
 import type {
   OrderDisplayRow,
   OrderRepositoryPort,
@@ -86,6 +88,7 @@ export class OrderService implements OrderServicePort {
   constructor(
     private readonly repository: OrderRepositoryPort,
     private readonly auditWriter: AuditWriterPort,
+    private readonly jobQueue: JobQueuePort,
   ) {}
 
   async create(
@@ -165,7 +168,15 @@ export class OrderService implements OrderServicePort {
       at: now,
     });
 
+    // The order id is generated here so the expiry job can be scheduled
+    // before the insert: if scheduling fails, no order is created (fail
+    // closed); if the insert loses a race, the delayed job no-ops on the
+    // missing order. The every-minute sweep stays as the safety net.
+    const orderId = randomUUID();
+    await this.jobQueue.scheduleExpireReservation(orderId, reservationExpiresAt);
+
     const result = await this.repository.create({
+      orderId,
       actor: { authSubject: actor.userId, email: actor.email },
       idempotencyKey,
       listingId: listing.listingId,
