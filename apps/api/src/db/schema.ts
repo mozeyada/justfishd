@@ -4,6 +4,9 @@ import type {
   ListingStatus,
   OrderEventKind,
   OrderStatus,
+  PaymentMethod,
+  PaymentProvider,
+  PaymentStatus,
   PickupPointStatus,
   SellerDocumentKind,
   SellerPrimaryMethod,
@@ -80,6 +83,19 @@ const CASE_TYPES = [
   'stripe_dispute',
 ] as const satisfies readonly CaseType[];
 const CASE_STATUSES = ['open', 'resolved'] as const satisfies readonly CaseStatus[];
+const PAYMENT_STATUSES = [
+  'pending',
+  'succeeded',
+  'failed',
+  'cancelled',
+  'requires_review',
+] as const satisfies readonly PaymentStatus[];
+const PAYMENT_PROVIDERS = ['fake', 'stripe'] as const satisfies readonly PaymentProvider[];
+const PAYMENT_METHODS = [
+  'card',
+  'apple_pay',
+  'google_pay',
+] as const satisfies readonly PaymentMethod[];
 const DELIVERY_METHODS = ['pickup'] as const;
 
 export const userStatus = pgEnum('user_status', ['active', 'paused']);
@@ -92,6 +108,9 @@ export const orderStatus = pgEnum('order_status', ORDER_STATUSES);
 export const orderEventKind = pgEnum('order_event_kind', ORDER_EVENT_KINDS);
 export const caseType = pgEnum('case_type', CASE_TYPES);
 export const caseStatus = pgEnum('case_status', CASE_STATUSES);
+export const paymentStatus = pgEnum('payment_status', PAYMENT_STATUSES);
+export const paymentProvider = pgEnum('payment_provider', PAYMENT_PROVIDERS);
+export const paymentMethod = pgEnum('payment_method', PAYMENT_METHODS);
 export const deliveryMethod = pgEnum('delivery_method', DELIVERY_METHODS);
 
 export const users = pgTable('users', {
@@ -447,6 +466,47 @@ export const orders = pgTable(
       'orders_cancel_penalty_bounds',
       sql`${table.cancelPenaltyCents} >= 0 AND ${table.cancelPenaltyCents} <= 5000`,
     ),
+  ],
+);
+
+// §5.1: one row per payment intent (T2). Provider events — never browser
+// input — move status; a mismatch against the order snapshot parks the row
+// as requires_review for founder review (quarantine). The partial unique
+// index enforces at most one succeeded payment per order; card details and
+// seller identity documents never reach JustFishd servers (Stripe handles
+// both from Stage D; the Stage C fake provider holds nothing sensitive).
+export const payments = pgTable(
+  'payments',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id),
+    provider: paymentProvider('provider').notNull(),
+    // Provider-scoped intent id (fake_<uuid> in Stage C; Stripe pi_/ch_ ids
+    // from Stage D). Charge ids arrive with the TD.4 webhook reconciliation.
+    providerIntentId: text('provider_intent_id').notNull(),
+    amountCents: bigint('amount_cents', { mode: 'bigint' }).notNull(),
+    currency: text('currency').notNull(),
+    method: paymentMethod('method'),
+    status: paymentStatus('status').notNull().default('pending'),
+    failureCode: text('failure_code'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('payments_provider_intent_id_unique').on(table.providerIntentId),
+    index('payments_order_id_idx').on(table.orderId),
+    index('payments_status_idx').on(table.status),
+    check('payments_amount_bounds', sql`${table.amountCents} >= 0`),
+    check('payments_currency_check', sql`${table.currency} = 'aud'`),
+    check(
+      'payments_failure_code_bounds',
+      sql`${table.failureCode} IS NULL OR char_length(${table.failureCode}) BETWEEN 1 AND 60`,
+    ),
+    uniqueIndex('payments_one_succeeded_per_order')
+      .on(table.orderId)
+      .where(sql`${table.status} = 'succeeded'`),
   ],
 );
 

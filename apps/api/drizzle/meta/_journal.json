@@ -71,6 +71,13 @@
       "when": 1796552625073,
       "tag": "0009_crazy_thunderbolts",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796556007187,
+      "tag": "0010_lame_prism",
+      "breakpoints": true
     }
   ]
 }

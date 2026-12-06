@@ -71,3 +71,11 @@ export {
 export type { OrderEventKind, OrderStatus, QuantityCheck } from './order.js';
 export { CASE_STATUSES, CASE_TYPES } from './cases.js';
 export type { CaseStatus, CaseType } from './cases.js';
+export {
+  PAYMENT_CURRENCY,
+  PAYMENT_METHODS,
+  PAYMENT_PROVIDERS,
+  PAYMENT_STATUSES,
+  canTransitionPayment,
+} from './payments.js';
+export type { PaymentMethod, PaymentProvider, PaymentStatus } from './payments.js';
