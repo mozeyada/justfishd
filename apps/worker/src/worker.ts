@@ -6,22 +6,8 @@ loadDotenv({ path: resolve(import.meta.dirname, '../../../.env') });
 import { PgBoss } from 'pg-boss';
 
 import { loadEnv } from './env.js';
-
-function errorMessage(error: unknown): string {
-  if (error instanceof AggregateError) {
-    const causes = error.errors
-      .map((cause) => (cause instanceof Error ? cause.message : String(cause)))
-      .join('; ');
-    return causes !== '' ? causes : error.name;
-  }
-  if (error instanceof Error && error.message !== '') {
-    return error.message;
-  }
-  if (error instanceof Error) {
-    return error.name;
-  }
-  return String(error);
-}
+import { errorMessage } from './error-message.js';
+import { handleBossErrors, startWithRetry } from './start-with-retry.js';
 
 async function main(): Promise<void> {
   const env = loadEnv();
@@ -51,7 +37,12 @@ async function main(): Promise<void> {
     void shutdown('SIGTERM');
   });
 
-  await boss.start();
+  handleBossErrors(boss, (message) => {
+    process.stderr.write(`${message}\n`);
+  });
+  await startWithRetry(boss, (message) => {
+    process.stderr.write(`${message}\n`);
+  });
   // Business jobs arrive in Stage C+; TECH-DESIGN §6 lists the job catalogue.
   process.stdout.write('Worker started; no jobs registered yet.\n');
 }
