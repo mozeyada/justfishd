@@ -142,8 +142,10 @@ jobs:
           cache: pnpm
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
-      - name: Build worker
-        run: pnpm --filter @justfishd/worker build
+      # Worker imports @justfishd/api dist modules, so api must be built first —
+      # turbo's ^build ordering (turbo.json) builds the dependency graph.
+      - name: Build worker (api first)
+        run: pnpm turbo build --filter=@justfishd/worker
       - name: Worker connects to empty database
         working-directory: apps/worker
         env:
