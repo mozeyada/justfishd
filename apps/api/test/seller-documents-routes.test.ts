@@ -39,7 +39,7 @@ const samMembership = {
     Promise.resolve(userId === 'fake_user_sam' ? SELLER_ID : undefined),
 };
 
-async function buildDocumentsApp(): Promise<{
+async function buildDocumentsApp(membership: typeof samMembership = samMembership): Promise<{
   app: Awaited<ReturnType<typeof buildApp>>;
   storage: FakeStorageProvider;
   records: SellerDocumentRow[];
@@ -47,7 +47,7 @@ async function buildDocumentsApp(): Promise<{
   const storage = new FakeStorageProvider();
   const records: SellerDocumentRow[] = [];
   const documents = new SellerDocumentService(
-    samMembership,
+    membership,
     {
       create(input): Promise<SellerDocumentRow> {
         const row: SellerDocumentRow = {
@@ -74,8 +74,8 @@ async function buildDocumentsApp(): Promise<{
     storage,
   );
   const app = await buildApp(env, {
-    sellerMembership: samMembership,
-    sellerAccountResolver: samMembership,
+    sellerMembership: membership,
+    sellerAccountResolver: membership,
     auditWriter: new FakeAuditWriter(),
     storageProvider: storage,
     documentService: documents,
@@ -378,6 +378,47 @@ describe('seller document routes', () => {
     expect(res.statusCode).toBe(404);
     expect(res.json()).toMatchObject({ code: 'NOT_FOUND' });
     expect(storage.objects.size).toBe(0);
+
+    await app.close();
+  });
+
+  it('lets a draft-account applicant attach evidence documents (A-08)', async () => {
+    const applicantMembership = {
+      isApprovedMember: () => Promise.resolve(false),
+      getSellerAccountIdByUser: () => Promise.resolve(undefined),
+      getSellerAccountIdByUserAnyStatus: (userId: string) =>
+        Promise.resolve(userId === 'fake_user_alice' ? SELLER_ID : undefined),
+    };
+    const { app, records } = await buildDocumentsApp(applicantMembership);
+    const bytes = pdf(2048);
+
+    const uploaded = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/uploads/documents',
+      headers: { ...buyer, 'content-type': 'application/pdf' },
+      payload: bytes,
+    });
+    expect(uploaded.statusCode).toBe(201);
+    const uploadedBody = documentUploadResponseSchema.parse(uploaded.json());
+
+    const recorded = await app.inject({
+      method: 'POST',
+      url: '/v1/seller/documents',
+      headers: buyer,
+      payload: recordBody({
+        storageKey: uploadedBody.key,
+        mime: uploadedBody.mime,
+        sizeBytes: uploadedBody.sizeBytes,
+        checksum: uploadedBody.checksum,
+      }),
+    });
+    expect(recorded.statusCode).toBe(201);
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ sellerAccountId: SELLER_ID, uploadedBy: 'fake_user_alice' });
+
+    const listed = await app.inject({ method: 'GET', url: '/v1/seller/documents', headers: buyer });
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json()).toMatchObject({ documents: [{ kind: 'fishing_authority' }] });
 
     await app.close();
   });
