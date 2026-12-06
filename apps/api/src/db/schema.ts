@@ -1,5 +1,8 @@
 import type {
+  CaseStatus,
+  CaseType,
   ListingStatus,
+  OrderEventKind,
   OrderStatus,
   PickupPointStatus,
   SellerDocumentKind,
@@ -64,6 +67,19 @@ const ORDER_STATUSES = [
   'cancelled',
   'refunded',
 ] as const satisfies readonly OrderStatus[];
+const ORDER_EVENT_KINDS = [
+  'status_changed',
+  'cancelled',
+  'no_show_reported',
+  'handover',
+] as const satisfies readonly OrderEventKind[];
+const CASE_TYPES = [
+  'buyer_issue',
+  'seller_no_show',
+  'buyer_no_show',
+  'stripe_dispute',
+] as const satisfies readonly CaseType[];
+const CASE_STATUSES = ['open', 'resolved'] as const satisfies readonly CaseStatus[];
 const DELIVERY_METHODS = ['pickup'] as const;
 
 export const userStatus = pgEnum('user_status', ['active', 'paused']);
@@ -73,6 +89,9 @@ export const sellerDocumentKind = pgEnum('seller_document_kind', SELLER_DOCUMENT
 export const pickupPointStatus = pgEnum('pickup_point_status', PICKUP_POINT_STATUSES);
 export const listingStatus = pgEnum('listing_status', LISTING_STATUSES);
 export const orderStatus = pgEnum('order_status', ORDER_STATUSES);
+export const orderEventKind = pgEnum('order_event_kind', ORDER_EVENT_KINDS);
+export const caseType = pgEnum('case_type', CASE_TYPES);
+export const caseStatus = pgEnum('case_status', CASE_STATUSES);
 export const deliveryMethod = pgEnum('delivery_method', DELIVERY_METHODS);
 
 export const users = pgTable('users', {
@@ -485,5 +504,74 @@ export const auditLog = pgTable(
   (table) => [
     index('audit_log_actor_id_idx').on(table.actorId),
     index('audit_log_entity_idx').on(table.entityType, table.entityId),
+  ],
+);
+
+// §5.1: append-only order event log — every status change and every
+// cancellation/no-show/handover event, written in the same transaction as
+// the state change it records. No update/delete paths in code.
+export const orderEvents = pgTable(
+  'order_events',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id),
+    kind: orderEventKind('kind').notNull(),
+    fromStatus: orderStatus('from_status'),
+    toStatus: orderStatus('to_status'),
+    actorUserId: uuid('actor_user_id').references(() => users.id),
+    actorRole: text('actor_role'),
+    pickupPointId: uuid('pickup_point_id').references(() => pickupPoints.id),
+    reason: text('reason'),
+    statement: text('statement'),
+    photoKey: text('photo_key'),
+    // D-LC: recorded penalty where a late-cancellation penalty applies.
+    penaltyCents: bigint('penalty_cents', { mode: 'bigint' }),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('order_events_order_id_idx').on(table.orderId),
+    index('order_events_kind_idx').on(table.kind),
+    check(
+      'order_events_penalty_bounds',
+      sql`${table.penaltyCents} IS NULL OR (${table.penaltyCents} >= 0 AND ${table.penaltyCents} <= 5000)`,
+    ),
+    check(
+      'order_events_status_change_check',
+      sql`(${table.kind} = 'status_changed' AND ${table.fromStatus} IS NOT NULL AND ${table.toStatus} IS NOT NULL) OR (${table.kind} <> 'status_changed')`,
+    ),
+  ],
+);
+
+// §5.1: a case is a separate record, never an order status (ROADMAP §2.6).
+// Opened by buyers, sellers or the platform; resolved only through a founder
+// review (the D-CW queue arrives in TC.7).
+export const cases = pgTable(
+  'cases',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id),
+    type: caseType('type').notNull(),
+    status: caseStatus('status').notNull().default('open'),
+    openedByUserId: uuid('opened_by_user_id').references(() => users.id),
+    statement: text('statement'),
+    photoKey: text('photo_key'),
+    resolution: text('resolution'),
+    resolvedByUserId: uuid('resolved_by_user_id').references(() => users.id),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('cases_order_id_idx').on(table.orderId),
+    index('cases_status_idx').on(table.status),
+    check(
+      'cases_resolution_check',
+      sql`(${table.status} = 'open' AND ${table.resolution} IS NULL AND ${table.resolvedByUserId} IS NULL AND ${table.resolvedAt} IS NULL) OR (${table.status} = 'resolved' AND ${table.resolution} IS NOT NULL AND ${table.resolvedByUserId} IS NOT NULL AND ${table.resolvedAt} IS NOT NULL)`,
+    ),
   ],
 );
