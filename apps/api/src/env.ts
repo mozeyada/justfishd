@@ -33,6 +33,9 @@ const envSchema = z
     BUCKET_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     CLERK_SECRET_KEY: z.string().min(1).optional(),
     CLERK_AUTHORIZED_PARTIES: z.string().min(1).optional(),
+    // Comma-separated browser origins allowed to call the API (V-CORS). Exact
+    // matches only; production must set it explicitly or startup fails (app.ts).
+    CORS_ALLOWED_ORIGINS: z.string().min(1).optional(),
     // Comma-separated Clerk userIds or emails. Empty = no founder access (deny).
     FOUNDER_ALLOWLIST: z.string().optional(),
   })

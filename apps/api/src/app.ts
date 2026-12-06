@@ -2,6 +2,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 
 import Fastify from 'fastify';
 import type { FastifyBaseLogger, FastifyError, FastifyInstance } from 'fastify';
+import fastifyCors from '@fastify/cors';
 import { fastifySwagger } from '@fastify/swagger';
 import fastifyRateLimit from '@fastify/rate-limit';
 import {
@@ -222,6 +223,22 @@ function createJobQueue(env: Env): JobQueuePort {
   return new PgBossJobQueue(env.DATABASE_URL);
 }
 
+// V-CORS: exact-match origin allow-list. Production refuses to boot without
+// an explicit CORS_ALLOWED_ORIGINS (fail closed, same pattern as the storage
+// and payment providers); non-production defaults to the local web dev server.
+function parseCorsOrigins(env: Env): Set<string> {
+  if (env.NODE_ENV === 'production' && env.CORS_ALLOWED_ORIGINS === undefined) {
+    throw new Error('CORS_ALLOWED_ORIGINS must be set explicitly in production');
+  }
+  const raw = env.CORS_ALLOWED_ORIGINS ?? 'http://localhost:3000';
+  return new Set(
+    raw
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter((origin) => origin !== ''),
+  );
+}
+
 export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise<AppInstance> {
   const identityProvider = options.identityProvider ?? createIdentityProvider(env);
   const app = Fastify({
@@ -296,6 +313,19 @@ export async function buildApp(env: Env, options: BuildAppOptions = {}): Promise
       message: 'Route not found',
       requestId: request.id,
     });
+  });
+
+  // V-CORS (TC.3.5): browser-to-API calls. Registered before auth so the
+  // plugin's onRequest hook answers OPTIONS preflight first — Fastify skips
+  // the remaining onRequest hooks (auth included) once the reply is sent,
+  // and the real request is still authenticated. Never registered with no
+  // options: the plugin default is origin '*', which allows any origin.
+  const corsAllowedOrigins = parseCorsOrigins(env);
+  await app.register(fastifyCors, {
+    origin: (origin, callback) => {
+      callback(null, origin === undefined || corsAllowedOrigins.has(origin));
+    },
+    allowedHeaders: ['content-type', 'authorization', 'idempotency-key', 'x-request-id'],
   });
 
   registerAuth(app, { identityProvider, publicPaths: PUBLIC_PATHS });

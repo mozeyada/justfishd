@@ -289,6 +289,27 @@ Facts:
 
 Implications for JustFishd: upload routes get a stricter per-route limit (20/min/IP) and every other route a global default (300/min/IP); both fail with the typed `RATE_LIMITED` envelope (new error code, HTTP 429). Documented in TECH-DESIGN §8.
 
+## V-CORS — @fastify/cors for browser-to-API calls (Stage C pre-flight, TC.3.5, 6 December 2026)
+
+- Verified: 2026-12-06, by AI (Qoder), before writing any CORS integration code.
+- Sources (fetched 2026-12-06):
+  - Official README: https://github.com/fastify/fastify-cors (compatibility table, origin option forms, preflight behavior, defaults)
+  - npm registry metadata: `npm view @fastify/cors@11.4.3 time` (`time` field)
+  - Installed package source `node_modules/@fastify/cors@11.4.3/types/index.d.ts` + `index.js` (post-install inspection)
+
+Facts:
+
+1. **Release age (rule 11):** `@fastify/cors@11.4.3` published `2026-11-13T10:29:05.098Z` (npm `time` field) — 23 days old on 2026-12-06, outside the 14-day window. Pinned exact (`--save-exact`).
+2. **Fastify v5 compatible.** README compatibility table: "Plugin version `^11.x` → Fastify version `^5.x`"; our api runs Fastify 5.12.8.
+3. **Default is wide open.** The `origin` option's special `*` value "allows any origin" and is the default. We therefore always pass an explicit allow-list; never register the plugin with no options.
+4. **Origin forms.** `origin` accepts Boolean, String, RegExp, Array of String/RegExp, or a Function: "Set to a function with custom logic. The function takes the request origin as the first parameter and a callback as the second (signature `err [Error | null], origin`). Async-await and promises are supported." Returning `false` from the callback omits the `Access-Control-Allow-Origin` header (request blocked in the browser). We use the callback form to allow-list exact origins from `CORS_ALLOWED_ORIGINS`.
+5. **Preflight.** The plugin "adds an `onRequest` hook and a wildcard options route" — OPTIONS preflight is answered by the plugin itself (`preflight` default `true`, `optionsSuccessStatus` default 204, `strictPreflight` default `true`).
+6. **`allowedHeaders` default** "reflects the headers specified in the request's Access-Control-Request-Headers header if not specified". We pass an explicit list anyway (`content-type`, `authorization`, `idempotency-key`, `x-request-id`) so the API contract is fixed, not derived from client behavior.
+7. **`credentials`** is omitted unless `true`; our browser client uses a bearer token (`Authorization`), not cookies, so credentials stay off.
+8. **`methods` default** is the CORS-safelisted `GET,HEAD,POST` — our browser client only uses GET and POST, so the default is kept.
+
+Implications for JustFishd: the api registers `@fastify/cors` with a callback origin allow-list parsed from `CORS_ALLOWED_ORIGINS` (comma-separated, exact match — no regex, no wildcard). Production refuses to boot unless the variable is set explicitly (fail-closed, same pattern as `STORAGE_PROVIDER`/`PAYMENT_PROVIDER`); non-production defaults to `http://localhost:3000`. Documented in TECH-DESIGN §8.
+
 ## V-BUCKET — Railway Storage Buckets S3 compatibility + AWS SDK (Stage B, B-01)
 
 - Verified: 2026-12-06, by AI (Qoder), before writing any bucket integration code.

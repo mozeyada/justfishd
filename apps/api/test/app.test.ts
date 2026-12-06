@@ -25,6 +25,7 @@ describe('production storage guard', () => {
         IDENTITY_PROVIDER: 'clerk',
         CLERK_SECRET_KEY: 'sk_test_x',
         CLERK_AUTHORIZED_PARTIES: 'http://localhost:3000',
+        CORS_ALLOWED_ORIGINS: 'http://localhost:3000',
       }),
     ).rejects.toThrow(/STORAGE_PROVIDER must be set explicitly in production/);
   });
@@ -38,6 +39,7 @@ describe('production storage guard', () => {
       CLERK_AUTHORIZED_PARTIES: 'http://localhost:3000',
       STORAGE_PROVIDER: 'fake',
       PAYMENT_PROVIDER: 'fake',
+      CORS_ALLOWED_ORIGINS: 'http://localhost:3000',
     });
     await app.close();
   });
@@ -51,6 +53,7 @@ describe('production storage guard', () => {
         CLERK_SECRET_KEY: 'sk_test_x',
         CLERK_AUTHORIZED_PARTIES: 'http://localhost:3000',
         STORAGE_PROVIDER: 'fake',
+        CORS_ALLOWED_ORIGINS: 'http://localhost:3000',
       }),
     ).rejects.toThrow(/PAYMENT_PROVIDER must be set explicitly in production/);
   });
@@ -62,6 +65,109 @@ describe('production storage guard', () => {
         PAYMENT_PROVIDER: 'stripe',
       }),
     ).rejects.toThrow('PAYMENT_PROVIDER=stripe is not available until Stage D');
+  });
+
+  it('refuses to build in production without an explicit CORS origin allow-list', async () => {
+    await expect(
+      buildApp({
+        ...env,
+        NODE_ENV: 'production',
+        IDENTITY_PROVIDER: 'clerk',
+        CLERK_SECRET_KEY: 'sk_test_x',
+        CLERK_AUTHORIZED_PARTIES: 'http://localhost:3000',
+        STORAGE_PROVIDER: 'fake',
+        PAYMENT_PROVIDER: 'fake',
+      }),
+    ).rejects.toThrow(/CORS_ALLOWED_ORIGINS must be set explicitly in production/);
+  });
+});
+
+describe('cors', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    app = await buildApp({
+      ...env,
+      CORS_ALLOWED_ORIGINS: 'http://localhost:3000, https://justfishd.example',
+    });
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('echoes an allowed origin on a simple request', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/healthz',
+      headers: { origin: 'http://localhost:3000' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['access-control-allow-origin']).toBe('http://localhost:3000');
+  });
+
+  it('omits the allow-origin header for a disallowed origin', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/healthz',
+      headers: { origin: 'https://evil.example' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('omits the allow-origin header when no Origin header is present (non-browser callers)', async () => {
+    const response = await app.inject({ method: 'GET', url: '/healthz' });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('answers preflight from an allowed origin without running auth', async () => {
+    const response = await app.inject({
+      method: 'OPTIONS',
+      url: '/v1/orders',
+      headers: {
+        origin: 'http://localhost:3000',
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': 'content-type,authorization,idempotency-key',
+      },
+    });
+    expect(response.statusCode).toBe(204);
+    expect(response.headers['access-control-allow-origin']).toBe('http://localhost:3000');
+    expect(response.headers['access-control-allow-methods']).toBe('GET,HEAD,POST');
+    expect(response.headers['access-control-allow-headers']).toBe(
+      'content-type, authorization, idempotency-key, x-request-id',
+    );
+  });
+
+  it('denies preflight from a disallowed origin without any allow-origin header', async () => {
+    // The origin callback resolves to false, so the CORS hook passes the
+    // request on and auth denies it; the browser blocks on the missing
+    // Access-Control-Allow-Origin header either way.
+    const response = await app.inject({
+      method: 'OPTIONS',
+      url: '/v1/orders',
+      headers: {
+        origin: 'https://evil.example',
+        'access-control-request-method': 'POST',
+      },
+    });
+    expect(response.statusCode).toBe(401);
+    expect(response.headers['access-control-allow-origin']).toBeUndefined();
+    const body = response.json<{ code: string }>();
+    expect(body.code).toBe('UNAUTHORIZED');
+  });
+
+  it('still denies unauthenticated browser requests to protected routes', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/orders',
+      headers: { origin: 'http://localhost:3000' },
+      payload: { listingId: '00000000-0000-4000-8000-000000000000', grams: 100 },
+    });
+    expect(response.statusCode).toBe(401);
+    const body = response.json<{ code: string }>();
+    expect(body.code).toBe('UNAUTHORIZED');
   });
 });
 
