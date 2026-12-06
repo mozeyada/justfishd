@@ -5,6 +5,7 @@ export * from './schemas/admin-sellers.js';
 export * from './schemas/error.js';
 export * from './schemas/health.js';
 export * from './schemas/listings.js';
+export * from './schemas/orders.js';
 export * from './schemas/pickup-points.js';
 export * from './schemas/seller-application.js';
 export * from './schemas/seller-documents.js';
