@@ -41,16 +41,18 @@ Facts:
   - Backups: https://docs.railway.com/reference/backups
   - Plans: https://docs.railway.com/pricing/plans
   - Free plan/Trial: https://docs.railway.com/pricing/free-plan
+  - Marketing pricing: https://railway.com/pricing
+  - **The product dashboard itself** (authoritative): staging Postgres service → Backups tab, observed by Zeyada on 2026-12-06.
 
 Facts:
 
-1. **Backups are not plan-gated in the docs.** "When a [volume] is mounted to a service, backups can be manually created, deleted and restored. And they can also be scheduled to run on a Daily / Weekly / Monthly schedule." No Pro requirement appears on the Backups, Plans, or Free-plan pages.
-2. **Backups are usage-billed like volumes.** "Backups are incremental and Copy-on-Write, we only charge for the data exclusive to them… You are only billed for the incremental size of the backup at a rate per GB / minutely, and invoiced monthly. Backups follow the same pricing as Volumes." Volume Storage is $0.15 / GB / month (plans page) — negligible at staging size.
-3. **Schedules and retention.** "You can set the schedule in the service settings panel, under the Backups tab." Daily kept 6 days, Weekly kept 27 days, Monthly kept 89 days.
-4. **Backup caveats.** "Wiping a volume deletes all backups." "Backups can only be restored into the same project + environment."
-5. **Trial data retention is the real risk.** "Railway deletes stateful volumes created by Trial accounts 30 days after the expiration of your credits." Free-plan services "sleep after 5 to 10 minutes without outbound traffic"; "Hobby runs services always-on for $5 a month."
+1. **The docs describe backups without a plan gate.** "When a [volume] is mounted to a service, backups can be manually created, deleted and restored. And they can also be scheduled to run on a Daily / Weekly / Monthly schedule" (Daily kept 6 days, Weekly 27 days, Monthly 89 days). No Pro requirement appears on the Backups, Plans, or Free-plan pages.
+2. **Backups are usage-billed like volumes.** "Backups are incremental and Copy-on-Write… Backups follow the same pricing as Volumes." Volume Storage is $0.15 / GB / month.
+3. **Backup caveats.** "Wiping a volume deletes all backups." "Backups can only be restored into the same project + environment."
+4. **The product dashboard gates backup creation behind Pro** — the docs are incomplete here, and the dashboard is authoritative. Backups tab on the staging Postgres (Trial plan), verbatim: "You can view, restore, and delete existing backups. Upgrade to Pro to create new backups, set up automated schedules, or enable point-in-time recovery." So creating backups, scheduling them, and PITR all require Pro ($20/month per workspace). Trial carries Hobby features, so Hobby is gated too.
+5. **Trial data retention and sleep.** "Railway deletes stateful volumes created by Trial accounts 30 days after the expiration of your credits." Free-plan services sleep when idle; "Hobby and above run always-on" (railway.com/pricing).
 
-Implications for JustFishd: Pro ($20/month) is not required for backups — the staging "no backups" message is just the empty state. The meaningful pre-pilot action is upgrading to Hobby ($5/month, always-on services, volumes retained) and enabling daily backups plus Postgres PITR when the production database is provisioned (Stage F TF.1, per V-RAILWAY). Staging data is disposable, so no backup action is needed now.
+Implications for JustFishd: backup creation, schedules and PITR require Pro. Staging (Trial, disposable data) needs nothing now. Before pilot launch, the production workspace needs Pro to satisfy ROADMAP TF.1 (PITR enabled before live money, Stage F). The cheaper alternative — Hobby ($5/month) plus a nightly pg_dump job to the Railway Bucket — has no PITR and deviates from TF.1, so it would need an ADR and Zeyada's approval. Decision deferred to pilot time (her call).
 
 ### V-DOCKER-PG18 — local Postgres 18 Docker volume path (Stage 1)
 
